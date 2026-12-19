@@ -2,7 +2,7 @@ import { el, field } from './common.js';
 import { qrImage, readQrFrame } from '../qr.js';
 import { detectDeviceProfile } from '../device.js';
 
-export function openQrTools({ title, getPayload, onRead }) {
+export function openQrTools({ title, getPayload, onRead, hint = '' }) {
   const profile = detectDeviceProfile();
   const status = el('p', { role: 'status' });
   const imageHost = el('div');
@@ -12,8 +12,8 @@ export function openQrTools({ title, getPayload, onRead }) {
   const actions = el('div', { class: 'btn-row' });
   const dialog = el('dialog', { class: 'kg-create', 'aria-label': title },
     el('header', { class: 'kg-dialog-head' }, el('h2', { text: title })),
-    el('div', { class: 'kg-dialog-body form-grid' }, actions, imageHost,
-      onRead && field('Chọn ảnh chứa mã QR', file), video, status),
+    el('div', { class: 'kg-dialog-body form-grid' }, ...(hint ? [el('p', { class: 'muted small', text: hint })] : []),
+      actions, imageHost, onRead && field('Chọn ảnh chứa mã QR', file), video, status),
     el('footer', { class: 'kg-dialog-foot' }, close));
   let stream = null;
   let timer = null;

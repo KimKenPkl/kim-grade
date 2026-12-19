@@ -1,4 +1,5 @@
 import { el, icon, fmtNum, fmtPct, emptyState, toast } from './common.js';
+import { openMusePanel } from './muse-panel.js';
 import { state, examById, resultsFor, setActiveExam, studentBySbd } from '../state.js';
 import { totalMax, round, sectionsForCode, subjectOfCode } from '../grader.js';
 import { downloadBlob, safeName } from '../csv.js';
@@ -129,12 +130,27 @@ export function renderStats(root, ctx) {
 
   head.append(
     el('div', {}, el('h1', { text: 'Thống kê' }), el('p', { class: 'page-sub', text: 'Phổ điểm, độ lệch chuẩn và tỉ lệ đúng từng câu — đủ để biết lớp hổng chỗ nào trước khi chữa bài.' })),
-    el('button', {
-      type: 'button',
-      class: 'btn',
-      html: icon('download', 17) + '<span>Xuất Excel</span>',
-      onclick: () => exportStats(exam),
-    })
+    el('div', { class: 'btn-row' },
+      el('button', {
+        type: 'button',
+        class: 'btn btn-primary',
+        html: icon('spark', 17) + '<span>Đánh giá bằng Muse AI</span>',
+        onclick: () => {
+          const results = filteredResults();
+          if (!results.some((r) => Number(r.max) > 0)) {
+            toast('Chưa có bài nào được chấm điểm để đánh giá.', 'warn');
+            return;
+          }
+          openMusePanel({ exam, results, students: state.students, scopeLabel: scopeLabelNow() });
+        },
+      }),
+      el('button', {
+        type: 'button',
+        class: 'btn',
+        html: icon('download', 17) + '<span>Xuất Excel</span>',
+        onclick: () => exportStats(exam),
+      })
+    )
   );
 
   const subjectSel = el('select', { class: 'select', 'aria-label': 'Lọc theo môn' });
@@ -182,6 +198,15 @@ export function renderStats(root, ctx) {
       if (filterSubject && subjectLabel(exam, r.code) !== filterSubject) return false;
       return true;
     });
+  }
+
+  function scopeLabelNow() {
+    const parts = [
+      filterSubject && `Môn: ${filterSubject}`,
+      filterClass && `Lớp: ${filterClass}`,
+      filterRoom && `Phòng: ${filterRoom}`,
+    ].filter(Boolean);
+    return parts.length ? `Đang lọc (${parts.join(' · ')})` : 'Toàn bộ bài đã chấm';
   }
 
   function compareTable(title, firstHeader, map) {

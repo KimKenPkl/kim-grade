@@ -3498,3 +3498,437 @@ dialog.kg-key-dialog:not([open]) { display: none; }
     border-radius: 18px;
   }
 }
+
+/* ------------------------------------------------------------------ Muse AI */
+
+.muse-panel {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.muse-intro {
+  display: grid;
+  gap: 6px;
+}
+.muse-intro > p:first-child {
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.muse-privacy {
+  padding: 9px 12px;
+  border: 1px solid var(--teal-line);
+  border-left: 3px solid var(--teal);
+  border-radius: 10px;
+  background: var(--teal-soft);
+  color: var(--ink-2);
+  font-size: 12.6px;
+  line-height: 1.5;
+}
+
+.muse-scope {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.muse-scope-main {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.muse-scope-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 14.5px;
+}
+.muse-scope-title strong {
+  overflow-wrap: anywhere;
+}
+.muse-scope-line {
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.muse-warnings {
+  display: grid;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--amber-line);
+  border-radius: 9px;
+  background: var(--amber-soft);
+  color: #7a3d06;
+  font-size: 12.6px;
+  line-height: 1.45;
+}
+.muse-warnings[hidden] {
+  display: none;
+}
+
+.muse-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  cursor: pointer;
+}
+.muse-check input {
+  width: 18px;
+  height: 18px;
+  margin: 1px 0 0;
+  flex: none;
+  accent-color: var(--brand);
+}
+.muse-check > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.muse-check strong {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.muse-check small {
+  color: var(--muted);
+  font-size: 12.3px;
+  line-height: 1.45;
+}
+
+.muse-settings {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.muse-settings > summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  color: var(--ink-2);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.muse-settings > summary::-webkit-details-marker {
+  display: none;
+}
+.muse-settings > summary::after {
+  content: '+';
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1;
+}
+.muse-settings[open] > summary {
+  border-bottom: 1px solid var(--line);
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+.muse-settings[open] > summary::after {
+  content: '\2212';
+}
+.muse-settings-body {
+  display: grid;
+  gap: 12px;
+  padding: 12px 14px 14px;
+}
+.muse-profile-note {
+  margin: 0;
+}
+.muse-settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.muse-settings-status {
+  flex: 1 1 220px;
+  min-width: 0;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.muse-settings-status:empty {
+  display: none;
+}
+
+.muse-notice {
+  display: grid;
+  gap: 3px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper-2);
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.muse-notice[hidden] {
+  display: none;
+}
+.muse-notice strong {
+  color: inherit;
+  font-size: 13.2px;
+}
+.muse-notice span {
+  color: var(--ink-2);
+}
+.muse-notice.info {
+  border-color: var(--teal-line);
+  background: var(--teal-soft);
+}
+.muse-notice.warn {
+  border-color: var(--amber-line);
+  background: var(--amber-soft);
+  color: #7a3d06;
+}
+.muse-notice.warn span {
+  color: #7a3d06;
+}
+.muse-notice.error {
+  border-color: var(--red-line);
+  background: var(--red-soft);
+  color: var(--red);
+}
+.muse-notice.error span {
+  color: #7c2b22;
+}
+
+.muse-paste,
+.muse-prompt-fallback {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+.muse-paste[hidden],
+.muse-prompt-fallback[hidden] {
+  display: none;
+}
+.muse-paste > p {
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.muse-paste .textarea,
+.muse-prompt-fallback .textarea {
+  min-height: 120px;
+  background: var(--surface);
+}
+
+.muse-actions {
+  width: 100%;
+  justify-content: flex-end;
+}
+
+.muse-result {
+  display: grid;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.muse-result[hidden] {
+  display: none;
+}
+.muse-result-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.muse-result-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12.3px;
+}
+.muse-result-meta a {
+  color: var(--teal-dark);
+  font-weight: 600;
+  word-break: break-word;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.muse-report {
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.62;
+  overflow-wrap: anywhere;
+}
+.muse-report > :first-child {
+  margin-top: 0;
+}
+.muse-report > :last-child {
+  margin-bottom: 0;
+}
+.muse-report h1,
+.muse-report h2,
+.muse-report h3,
+.muse-report h4,
+.muse-report h5 {
+  margin: 1.15em 0 0.45em;
+  color: var(--ink);
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+.muse-report h1 {
+  font-size: 19px;
+}
+.muse-report h2 {
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--line);
+  font-size: 17px;
+}
+.muse-report h3 {
+  color: var(--brand-dark);
+  font-size: 15px;
+}
+.muse-report h4,
+.muse-report h5 {
+  font-size: 14px;
+}
+.muse-report p {
+  margin: 0 0 0.7em;
+}
+.muse-report ul,
+.muse-report ol {
+  display: grid;
+  gap: 3px;
+  margin: 0 0 0.75em;
+  padding-left: 1.35em;
+}
+.muse-report li > ul,
+.muse-report li > ol {
+  margin: 3px 0 0;
+}
+.muse-report strong {
+  color: var(--ink);
+  font-weight: 650;
+}
+.muse-report a {
+  color: var(--teal-dark);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  word-break: break-word;
+}
+.muse-report blockquote {
+  margin: 0 0 0.8em;
+  padding: 8px 12px;
+  border-left: 3px solid var(--brand-line);
+  border-radius: 0 9px 9px 0;
+  background: var(--paper-2);
+  color: var(--ink-2);
+}
+.muse-report blockquote > :last-child {
+  margin-bottom: 0;
+}
+.muse-report code {
+  padding: 1px 5px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--paper-2);
+  font-family: var(--mono);
+  font-size: 0.9em;
+}
+.muse-report .muse-code {
+  margin: 0 0 0.85em;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #241f24;
+  color: #f7f1ed;
+  overflow-x: auto;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.muse-report .muse-code code {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
+  white-space: pre;
+}
+.muse-report hr {
+  margin: 1em 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.muse-table-wrap {
+  margin: 0 0 0.9em;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow-x: auto;
+}
+.muse-report table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.muse-report th,
+.muse-report td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.muse-report th {
+  background: var(--paper-2);
+  color: var(--ink-2);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.muse-report tr:last-child td {
+  border-bottom: 0;
+}
+
+.muse-spinner {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  opacity: 0.85;
+  animation: muse-spin 0.75s linear infinite;
+}
+@keyframes muse-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .muse-spinner {
+    animation: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .muse-actions {
+    width: 100%;
+  }
+  .muse-actions .btn {
+    flex: 1 1 auto;
+  }
+  .muse-result-head {
+    align-items: flex-start;
+  }
+}

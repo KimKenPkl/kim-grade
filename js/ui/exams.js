@@ -540,6 +540,7 @@ function openAnswerEditor(examId, onSaved) {
       type: 'button', class: 'btn btn-sm', text: 'QR đáp án',
       onclick: () => openQrTools({
         title: 'QR đáp án',
+        hint: 'Quét QR đáp án KIM Grade hoặc QR đáp án TNMaker (type 6, tối đa 9 mã đề mỗi QR).',
         getPayload: () => {
           const key = draft.keys[selectedCode];
           const answers = Object.fromEntries(Object.keys(PART_LABEL).map((part) =>
@@ -547,21 +548,38 @@ function openAnswerEditor(examId, onSaved) {
           return { type: 'key', code: selectedCode, answers };
         },
         onRead: (payload) => {
-          if (payload.type !== 'key') throw new Error('Đây là QR bài làm, không phải QR đáp án.');
-          const { code, answers } = payload;
-          if (draft.sheetKind === 'bgd-2025' && code.length !== 4) throw new Error('Phiếu này cần mã đề 4 số.');
-          if (draft.sheetKind === '3part-3code' && code.length !== 3) throw new Error('Phiếu này cần mã đề 3 số.');
-          if (Object.keys(PART_LABEL).some((part) => answers[part].length > draft.sections[part].count)) {
-            throw new Error('Số câu trong QR vượt cấu hình của bài này.');
+          if (payload.type !== 'key' && payload.type !== 'keys') {
+            throw new Error('Đây là QR bài làm, không phải QR đáp án.');
           }
-          if (filledCount(draft.keys[code]) && !window.confirm(`Thay đáp án của mã ${code}?`)) return false;
-          draft.keys[code] = answers;
-          if (!draft.codes.includes(code)) draft.codes.push(code);
-          selectedCode = code;
+          const entries = payload.type === 'keys'
+            ? Object.entries(payload.keys).map(([code, answers]) => ({ code, answers }))
+            : [{ code: payload.code, answers: payload.answers }];
+          if (!entries.length) throw new Error('QR không chứa đáp án.');
+          for (const { code, answers } of entries) {
+            if (draft.sheetKind === 'bgd-2025' && code.length !== 4) {
+              throw new Error(`Mã đề ${code} trong QR không phải 4 số. Phiếu Bộ GDĐT cần mã đề 4 số (vd. 0101).`);
+            }
+            if (draft.sheetKind === '3part-3code' && code.length !== 3) {
+              throw new Error(`Mã đề ${code} trong QR không phải 3 số. Phiếu này cần mã đề 3 số (vd. 101).`);
+            }
+            if (Object.keys(PART_LABEL).some((part) => (answers[part]?.length || 0) > draft.sections[part].count)) {
+              throw new Error(`Mã ${code}: số câu trong QR vượt cấu hình của bài này.`);
+            }
+          }
+          const overwrite = entries.filter(({ code }) => filledCount(draft.keys[code]) > 0).map(({ code }) => code);
+          if (overwrite.length && !window.confirm(`Thay đáp án của mã ${overwrite.join(', ')}?`)) return false;
+          for (const { code, answers } of entries) {
+            draft.keys[code] = answers;
+            if (!draft.codes.includes(code)) draft.codes.push(code);
+          }
+          selectedCode = entries[0].code;
           codesInput.value = draft.codes.join(', ');
           renderTabs();
           renderKeys();
-          excelStatus.textContent = `Đã nhập mã ${code} từ QR. Kiểm tra rồi bấm Lưu đáp án.`;
+          const via = payload.source === 'tnmaker' ? 'QR TNMaker' : 'QR';
+          excelStatus.textContent = entries.length === 1
+            ? `Đã nhập mã ${entries[0].code} từ ${via}. Kiểm tra rồi bấm Lưu đáp án.`
+            : `Đã nhập ${entries.length} mã đề từ ${via}: ${entries.map(({ code }) => code).join(', ')}. Kiểm tra rồi bấm Lưu đáp án.`;
           return true;
         },
       }),

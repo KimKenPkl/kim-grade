@@ -25,6 +25,30 @@ import {
   detectDeviceProfile,
 } from '../js/device.js';
 import { parseQr, qrMatrix, readQrPixels } from '../js/qr.js';
+import qrcode from '../js/vendor/qrcode.js';
+import {
+  buildLearningAnalysis,
+  buildMuseMessages,
+  escapeHtml,
+  MUSE_SYSTEM_PROMPT,
+  messagesToManualPrompt,
+  parseMuseResponse,
+  renderMarkdown,
+} from '../js/ai-report.js';
+import {
+  chatCompletion,
+  chatCompletionsUrl,
+  clearMuseSettings,
+  defaultMuseSettings,
+  isLocalHostname,
+  loadMuseSettings,
+  MUSE_PROFILES,
+  MUSE_SETTINGS_KEY,
+  MuseError,
+  normalizeMuseSettings,
+  saveMuseSettings,
+  testMuseConnection,
+} from '../js/muse-client.js';
 
 let passed = 0;
 const failures = [];
@@ -675,6 +699,58 @@ test('QR đáp án và bài làm giữ số 0 đầu, tiếng Việt và nhiều
   assert.throws(() => qrMatrix({ ...payloads[2], sbd: 1001 }));
 });
 
+test('QR đáp án TNMaker (type 6) đọc được nhiều mã đề, Phần I–III và số 0 đầu', () => {
+  const text = JSON.stringify({
+    success: true,
+    type: 6,
+    '101': 'ABCD?A#ĐĐSĐ_SĐĐĐ#485_1.02',
+    '0102': '?BCDA#SĐĐS#-1.5',
+  });
+  assert.deepEqual(parseQr(text), {
+    type: 'keys',
+    source: 'tnmaker',
+    keys: {
+      '101': { part1: ['A', 'B', 'C', 'D', '', 'A'], part2: ['ĐĐSĐ', 'SĐĐĐ'], part3: ['485', '1,02'] },
+      '0102': { part1: ['', 'B', 'C', 'D', 'A'], part2: ['SĐĐS'], part3: ['-1,5'] },
+    },
+  });
+  assert.deepEqual(parseQr('{"success":true,"type":6,"103":"AB#4.5_2"}').keys['103'],
+    { part1: ['A', 'B'], part2: [], part3: ['4,5', '2'] });
+  assert.deepEqual(parseQr('{"success":true,"type":6,"104":"AB#ĐSĐS"}').keys['104'],
+    { part1: ['A', 'B'], part2: ['ĐSĐS'], part3: [] });
+  assert.deepEqual(parseQr('{"success":true,"type":6,"105":"AB#ĐS_SĐĐĐ"}').keys['105'],
+    { part1: ['A', 'B'], part2: ['ĐS', 'SĐĐĐ'], part3: [] });
+  assert.throws(() => parseQr('{"success":true,"type":5,"101":"AB"}'));
+  assert.throws(() => parseQr('{"success":true,"type":6,"101":"EBCD"}'), /chỉ chấm A–D/);
+  assert.throws(() => parseQr('{"success":true,"type":6,"101":"AB#XD"}'));
+  assert.throws(() => parseQr('{"success":true,"type":6,"101":"AB#Đ?S?#1"}'), /tối đa 4 ý/);
+  assert.throws(() => parseQr('{"success":true,"type":6,"101":"AB#ĐSĐSĐS"}'), /tối đa 4 ý/);
+  assert.throws(() => parseQr('{"success":true,"type":6,"12345":"AB"}'), /1–4 chữ số/);
+  assert.throws(() => parseQr('{"success":true,"type":6,"101":"???"}'), /đang trống/);
+  assert.throws(() => parseQr('{"success":true,"type":6,"A01":"AB"}'));
+});
+
+test('QR TNMaker type 6 giải mã được từ ảnh bitmap (Đ tiếng Việt, UTF-8)', () => {
+  qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
+  const text = JSON.stringify({ success: true, type: 6, '101': 'ABCD#ĐSĐS_SĐSĐ#12.5_7' });
+  const qr = qrcode(0, 'M');
+  qr.addData(text, 'Byte');
+  qr.make();
+  const n = qr.getModuleCount();
+  const size = (n + 8) * 4;
+  const data = new Uint8ClampedArray(size ** 2 * 4).fill(255);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    if (!qr.isDark(y, x)) continue;
+    for (let dy = 0; dy < 4; dy++) for (let dx = 0; dx < 4; dx++) {
+      const pixel = (((y + 4) * 4 + dy) * size + (x + 4) * 4 + dx) * 4;
+      data.fill(0, pixel, pixel + 3);
+    }
+  }
+  const decoded = readQrPixels({ data, width: size, height: size });
+  assert.equal(decoded.type, 'keys');
+  assert.deepEqual(decoded.keys['101'], { part1: ['A', 'B', 'C', 'D'], part2: ['ĐSĐS', 'SĐSĐ'], part3: ['12,5', '7'] });
+});
+
 test('Phiếu mã đề 3 số đọc đúng 007 và không thay đổi phiếu 4 số', () => {
   const kind = '3part-3code';
   assert.equal(buildSheet(kind).bubbles.filter((b) => b.section === 'code').length, 30);
@@ -735,6 +811,535 @@ test('Phần III: "*" cho điểm cả câu kể cả bỏ trống, nhập Excel
   const cen = importCentralKeys([central]);
   assert.equal(cen.keys['0111'].part3[0], '*');
   assert.equal(cen.keys['0111'].part3[5], '1,5');
+});
+
+// ---------------------------------------------------------------- Muse AI (báo cáo)
+
+function buildMuseFixture() {
+  const sections = cloneSections('3part');
+  const q1 = sections.part1.count;
+  const q2 = sections.part2.count;
+  const q3 = sections.part3.count;
+  const p1 = (right) => Array.from({ length: q1 }, (_, i) => (i < right ? 'A' : 'B'));
+  const p2 = (rows) => rows.map((r) => String(r).padStart(4, 'A').slice(0, 4).split(''));
+  const p3 = (right) => Array.from({ length: q3 }, (_, i) => (i < right ? '2' : '3'));
+  const allA = Array(q1).fill('A');
+  const key = {
+    part1: allA,
+    part2: Array(q2).fill('DSDS'),
+    part3: Array(q3).fill('2'),
+  };
+  const exam = {
+    id: 'exam-muse',
+    name: 'Kiểm tra thử Muse',
+    sections,
+    keys: { '101': key, '102': key },
+  };
+  const students = [
+    { sbd: '00001001', name: 'Nguyễn Văn An', className: '12A1', room: 'P01' },
+    { sbd: '00001002', name: 'Trần Thị Bích', className: '12A1', room: 'P01' },
+    { sbd: '00001003', name: 'Lê Văn Cường', className: '12A2', room: 'P02' },
+    { sbd: '00001004', name: 'Phạm Thị Dung', className: '12A2', room: 'P02' },
+  ];
+  const answers = [
+    { part1: p1(q1), part2: p2(['DSDS', 'DSDS', 'DSDS', 'DSDS']), part3: p3(q3) }, // 10
+    { part1: p1(q1 - 4), part2: p2(['DSDS', 'DSDS', 'DSDA', 'DSDA']), part3: p3(4) }, // 7,5
+    { part1: p1(10), part2: p2(['DSDS', 'DSSA', 'DSAA', 'AAAA']), part3: p3(2) }, // 4,5
+    { part1: p1(4), part2: p2(['AAAA', 'AAAA', 'AAAA', 'AAAA']), part3: p3(0) }, // 1
+  ];
+  const results = answers.map((a, i) => {
+    const code = i % 2 ? '102' : '101';
+    const graded = gradeResult(exam, code, a);
+    return {
+      id: `r${i}`,
+      examId: exam.id,
+      code,
+      sbd: students[i].sbd,
+      score: graded.score,
+      max: graded.max,
+      detail: graded.detail,
+    };
+  });
+  return { exam, results, students, sections };
+}
+
+test('Muse: buildLearningAnalysis tổng hợp phổ điểm, phần, câu và ẩn danh mặc định', () => {
+  const { exam, results, students } = buildMuseFixture();
+  const analysis = buildLearningAnalysis({
+    exam,
+    results,
+    students,
+    scopeLabel: 'Lọc: Lớp 12A1',
+    generatedAt: '2026-12-19T00:00:00.000Z',
+  });
+  assert.equal(analysis.n, 4);
+  assert.equal(analysis.includeNames, false);
+
+  const { payload, directory, warnings } = analysis;
+  assert.equal(payload.thongTin.kyThi, 'Kiểm tra thử Muse');
+  assert.equal(payload.thongTin.cheDoHocSinh, 'anDanhMaHS');
+  assert.equal(payload.thongTin.phamVi, 'Lọc: Lớp 12A1');
+  assert.equal(payload.thongTin.soBaiCoDiem, 4);
+  assert.equal(payload.thongTin.thoiDiemPhanTich, '2026-12-19T00:00:00.000Z');
+  assert.deepEqual(payload.thongTin.diemToiDaCacMa, [10]);
+
+  assert.equal(payload.tongQuan.diemTrungBinh, 5.75);
+  assert.equal(payload.tongQuan.trungVi, 6);
+  assert.equal(payload.tongQuan.doLechChuan, 3.88);
+  assert.equal(payload.tongQuan.thapNhat, 1);
+  assert.equal(payload.tongQuan.caoNhat, 10);
+  assert.equal(payload.tongQuan.tiLeTu5TroLen, 50);
+  assert.equal(payload.tongQuan.tiLeTu8TroLen, 25);
+  const phoDiem = payload.tongQuan.phoDiem;
+  assert.equal(Object.values(phoDiem).reduce((a, b) => a + b, 0), 4);
+  assert.equal(phoDiem['1–<2'], 1);
+  assert.equal(phoDiem['4–<5'], 1);
+  assert.equal(phoDiem['7–<8'], 1);
+  assert.equal(phoDiem['9–10'], 1);
+
+  // Ẩn danh: payload chỉ có mã HS; bảng đối chiếu tên/SBD giữ riêng trên máy.
+  assert.deepEqual(payload.hocSinh.map((r) => r.ma), ['HS01', 'HS02', 'HS03', 'HS04']);
+  assert.deepEqual(payload.hocSinh[0], {
+    ma: 'HS01',
+    lop: '12A1',
+    phong: 'P01',
+    diem10: 10,
+    phanI: '18/18',
+    phanII: '16/16',
+    phanIII: '6/6',
+  });
+  const payloadText = JSON.stringify(payload);
+  assert.ok(!payloadText.includes('Nguyễn Văn An'));
+  assert.ok(!payloadText.includes('00001001'));
+  assert.equal(directory.length, 4);
+  assert.equal(directory[0].hoTen, 'Nguyễn Văn An');
+  assert.equal(directory[0].sbd, '00001001');
+
+  // Phần II tách rõ tỉ lệ đúng cả câu và tỉ lệ ý đúng.
+  assert.equal(payload.theoPhan.I.soDung, 46);
+  assert.equal(payload.theoPhan.I.tiLeDung, 63.9);
+  assert.equal(payload.theoPhan.II.soCau, 4);
+  assert.equal(payload.theoPhan.II.dungCaCau, 7);
+  assert.equal(payload.theoPhan.II.tiLeDungCaCau, 43.8);
+  assert.equal(payload.theoPhan.II.tiLeYTrungBinh, 59.4);
+  const cauII = payload.cauHoi.filter((q) => q.ma.startsWith('II.'));
+  assert.deepEqual(cauII[0], { ma: 'II.1', luotBai: 4, soDung: 3, tiLeDung: 75, tiLeY: 75 });
+  assert.deepEqual(cauII[1], { ma: 'II.2', luotBai: 4, soDung: 2, tiLeDung: 50, tiLeY: 62.5 });
+  assert.ok(payload.cauHoi.every((q) => !('tiLeY' in q) || q.ma.startsWith('II.')));
+
+  assert.ok(payload.cauKhoNhat.length > 0 && payload.cauKhoNhat.length <= 8);
+  assert.ok(payload.cauDeNhat.length > 0 && payload.cauDeNhat.length <= 5);
+
+  assert.deepEqual(payload.theoNhom.theoLop, [
+    { ten: '12A1', soBai: 2, diemTrungBinh: 8.75, doLechChuan: 1.77 },
+    { ten: '12A2', soBai: 2, diemTrungBinh: 2.75, doLechChuan: 2.47 },
+  ]);
+  assert.equal(payload.theoNhom.theoPhong.length, 2);
+  assert.deepEqual(payload.nhomHocSinh, {
+    canHoTro: ['HS03', 'HS04'],
+    trungBinh: [],
+    kha: ['HS02'],
+    gioi: ['HS01'],
+  });
+
+  assert.equal(warnings.length, 2);
+  assert.match(warnings[0], /Cỡ mẫu nhỏ \(4 bài\)/);
+  assert.match(warnings[1], /Phân tích gộp 2 lớp \(12A1, 12A2\)/);
+  assert.deepEqual(payload.thongTin.canhBao, warnings);
+});
+
+test('Muse: buildLearningAnalysis có tùy chọn gửi kèm họ tên/SBD và chặn dữ liệu rỗng', () => {
+  const { exam, results, students } = buildMuseFixture();
+  const withNames = buildLearningAnalysis({ exam, results, students, includeNames: true });
+  assert.equal(withNames.payload.thongTin.cheDoHocSinh, 'coHoTenVaSBD');
+  assert.equal(withNames.payload.hocSinh[0].hoTen, 'Nguyễn Văn An');
+  assert.equal(withNames.payload.hocSinh[0].sbd, '00001001');
+
+  assert.throws(() => buildLearningAnalysis({ results, students }), /Chưa chọn kỳ thi/);
+  assert.throws(() => buildLearningAnalysis({ exam: { name: 'x' }, results }), /thiếu cấu hình phần/);
+  assert.throws(
+    () => buildLearningAnalysis({ exam, results: [{ ...results[0], max: 0 }], students }),
+    /Chưa có bài nào được chấm điểm/
+  );
+});
+
+test('Muse: buildMuseMessages dựng system + user, ẩn danh mặc định, không lẫn tên học sinh', () => {
+  const { exam, results, students } = buildMuseFixture();
+  const built = buildMuseMessages({
+    exam,
+    results,
+    students,
+    scopeLabel: 'Lọc: Lớp 12A1',
+    generatedAt: '2026-12-19T00:00:00.000Z',
+  });
+  assert.equal(built.messages.length, 2);
+  assert.equal(built.messages[0].role, 'system');
+  assert.equal(built.messages[0].content, MUSE_SYSTEM_PROMPT);
+  assert.equal(built.messages[1].role, 'user');
+  const user = built.messages[1].content;
+  assert.match(user, /Kiểm tra thử Muse/);
+  assert.match(user, /Lọc: Lớp 12A1/);
+  assert.match(user, /"cheDoHocSinh":"anDanhMaHS"/);
+  assert.match(user, /"ma":"HS01"/);
+  assert.match(user, /chỉ gọi học sinh bằng mã/);
+  assert.ok(!user.includes('Nguyễn Văn An'));
+  assert.ok(!user.includes('00001001'));
+  assert.match(MUSE_SYSTEM_PROMPT, /Markdown/);
+  assert.match(MUSE_SYSTEM_PROMPT, /không bịa/);
+
+  const named = buildMuseMessages({ exam, results, students, includeNames: true });
+  assert.match(named.messages[1].content, /Nguyễn Văn An/);
+  assert.match(named.messages[1].content, /"cheDoHocSinh":"coHoTenVaSBD"/);
+  assert.ok(!named.messages[1].content.includes('chỉ gọi học sinh bằng mã'));
+
+  const prompt = messagesToManualPrompt(built.messages);
+  assert.ok(prompt.startsWith(MUSE_SYSTEM_PROMPT));
+  assert.ok(prompt.includes('\n\n---\n\n'));
+  assert.ok(prompt.includes('"ma":"HS01"'));
+  assert.equal(messagesToManualPrompt([]), '');
+  assert.equal(messagesToManualPrompt(null), '');
+});
+
+test('Muse: parseMuseResponse đọc choices, usage và tách link Thread của gateway', () => {
+  const parsed = parseMuseResponse({
+    model: 'muse-chat',
+    choices: [{ message: { content: '## 1. Tổng quan\nĐiểm TB 5,75.\n\nThread: https://muse.ai/thread/abc-123\n' } }],
+    usage: { prompt_tokens: 10, completion_tokens: 30, total_tokens: 40 },
+  });
+  assert.equal(parsed.content, '## 1. Tổng quan\nĐiểm TB 5,75.');
+  assert.equal(parsed.threadUrl, 'https://muse.ai/thread/abc-123');
+  assert.equal(parsed.model, 'muse-chat');
+  assert.equal(parsed.usage.total_tokens, 40);
+
+  const parts = parseMuseResponse({
+    choices: [{ message: { content: [{ type: 'text', text: 'Phần 1 ' }, { text: 'phần 2' }] } }],
+  });
+  assert.equal(parts.content, 'Phần 1 phần 2');
+  assert.equal(parts.threadUrl, '');
+
+  assert.throws(() => parseMuseResponse(null), /không hợp lệ/);
+  assert.throws(() => parseMuseResponse({ choices: [] }), /không trả về nội dung/);
+  assert.throws(
+    () => parseMuseResponse({ choices: [{ message: { content: 'Thread: https://muse.ai/thread/x' } }] }),
+    /không trả về nội dung/
+  );
+});
+
+test('Muse: renderMarkdown escape an toàn, không chạy HTML/JS lạ, dựng đủ bảng/đề mục/danh sách', () => {
+  const md = [
+    '## 1. Tổng quan',
+    '',
+    'Điểm TB **5,75**; xem [Muse](https://muse.ai/thread/abc).',
+    '',
+    '- Mục A',
+    '  - Mục con',
+    '- Mục B',
+    '',
+    '1. Bước một',
+    '2. Bước hai',
+    '',
+    '| Câu | Tỉ lệ |',
+    '| --- | ---: |',
+    '| I.1 | 75% |',
+    '',
+    '> Ghi chú <quan trọng>',
+    '',
+    '```js',
+    'const x = "<tag>";',
+    '```',
+    '',
+    '<img src=x onerror=alert(1)> & [x](javascript:alert(1)) và `<b>code</b>`',
+  ].join('\n');
+  const html = renderMarkdown(md);
+  assert.ok(html.includes('<h2>1. Tổng quan</h2>'));
+  assert.ok(html.includes('<strong>5,75</strong>'));
+  assert.ok(
+    html.includes('<a href="https://muse.ai/thread/abc" target="_blank" rel="noopener noreferrer">Muse</a>')
+  );
+  assert.ok(html.includes('<ul><li>Mục A<ul><li>Mục con</li></ul></li><li>Mục B</li></ul>'));
+  assert.ok(html.includes('<ol><li>Bước một</li><li>Bước hai</li></ol>'));
+  assert.ok(html.includes('<div class="muse-table-wrap"><table class="muse-table">'));
+  assert.ok(html.includes('<thead><tr><th>Câu</th><th>Tỉ lệ</th></tr></thead>'));
+  assert.ok(html.includes('<tbody><tr><td>I.1</td><td>75%</td></tr></tbody>'));
+  assert.ok(html.includes('<blockquote>Ghi chú &lt;quan trọng&gt;</blockquote>'));
+  assert.ok(html.includes('<pre class="muse-code"><code>const x = &quot;&lt;tag&gt;&quot;;</code></pre>'));
+  assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt; &amp; [x](javascript:alert(1))'));
+  assert.ok(html.includes('<code>&lt;b&gt;code&lt;/b&gt;</code>'));
+  assert.ok(!html.includes('<img'));
+  assert.ok(!html.includes('href="javascript'));
+  assert.ok(!html.includes('<b>'));
+  assert.equal(escapeHtml(`<a href="x">&'`), '&lt;a href=&quot;x&quot;&gt;&amp;&#39;');
+});
+
+// ---------------------------------------------------------------- Muse AI (client)
+
+function fakeStorage(initial = {}) {
+  const map = new Map(Object.entries(initial));
+  return {
+    getItem: (key) => (map.has(key) ? map.get(key) : null),
+    setItem: (key, value) => map.set(key, String(value)),
+    removeItem: (key) => map.delete(key),
+  };
+}
+
+test('Muse: mặc định kết nối theo máy — localhost dùng gateway, HTTPS dùng Meta API', () => {
+  assert.equal(isLocalHostname('localhost'), true);
+  assert.equal(isLocalHostname('127.0.0.1'), true);
+  assert.equal(isLocalHostname('[::1]'), true);
+  assert.equal(isLocalHostname('abc.localhost'), true);
+  assert.equal(isLocalHostname('kimkenpkl.github.io'), false);
+  assert.equal(isLocalHostname(''), false);
+
+  assert.deepEqual(defaultMuseSettings({ hostname: 'localhost' }), {
+    profile: 'gateway',
+    endpoint: 'http://127.0.0.1:1412/v1',
+    model: 'muse-chat',
+    apiKey: '',
+  });
+  assert.deepEqual(defaultMuseSettings({ hostname: 'kimkenpkl.github.io' }), {
+    profile: 'meta',
+    endpoint: 'https://api.meta.ai/v1',
+    model: 'muse-spark-1.3',
+    apiKey: '',
+  });
+  assert.equal(MUSE_PROFILES.gateway.needsKey, true);
+  assert.equal(MUSE_PROFILES.meta.needsKey, true);
+  assert.equal(MUSE_PROFILES.custom.needsKey, false);
+});
+
+test('Muse: chuẩn hoá cài đặt, lưu/đọc/xóa riêng trong localStorage máy này', () => {
+  const base = defaultMuseSettings({ hostname: 'localhost' });
+  assert.deepEqual(normalizeMuseSettings({ profile: 'meta' }, base), {
+    profile: 'meta',
+    endpoint: 'https://api.meta.ai/v1',
+    model: 'muse-spark-1.3',
+    apiKey: '',
+  });
+  assert.deepEqual(
+    normalizeMuseSettings(
+      { profile: 'custom', endpoint: ' https://ai.example.com/v1/ ', model: ' muse-x ', apiKey: ' sk-abc ' },
+      base
+    ),
+    { profile: 'custom', endpoint: 'https://ai.example.com/v1/', model: 'muse-x', apiKey: 'sk-abc' }
+  );
+  const fallback = normalizeMuseSettings({ profile: 'khong-co', endpoint: '   ' }, base);
+  assert.equal(fallback.profile, 'gateway');
+  assert.equal(fallback.endpoint, 'http://127.0.0.1:1412/v1');
+  assert.equal(fallback.model, 'muse-chat');
+
+  const storage = fakeStorage();
+  assert.equal(MUSE_SETTINGS_KEY, 'kim-grade:muse:v1');
+  const saved = saveMuseSettings({ profile: 'meta', apiKey: 'sk-secret' }, storage);
+  assert.equal(saved.endpoint, 'https://api.meta.ai/v1');
+  assert.ok(storage.getItem(MUSE_SETTINGS_KEY).includes('sk-secret'));
+  assert.deepEqual(loadMuseSettings(storage), {
+    profile: 'meta',
+    endpoint: 'https://api.meta.ai/v1',
+    model: 'muse-spark-1.3',
+    apiKey: 'sk-secret',
+  });
+
+  storage.setItem(MUSE_SETTINGS_KEY, '{hỏng');
+  assert.deepEqual(loadMuseSettings(storage), defaultMuseSettings());
+  clearMuseSettings(storage);
+  assert.equal(storage.getItem(MUSE_SETTINGS_KEY), null);
+  assert.throws(
+    () => saveMuseSettings({ profile: 'meta', apiKey: 'sk' }, null),
+    (err) => err instanceof MuseError && err.code === 'storage'
+  );
+});
+
+test('Muse: chatCompletionsUrl chuẩn hoá địa chỉ API thành /chat/completions', () => {
+  assert.equal(chatCompletionsUrl('https://api.meta.ai/v1'), 'https://api.meta.ai/v1/chat/completions');
+  assert.equal(chatCompletionsUrl('http://127.0.0.1:1412/v1/'), 'http://127.0.0.1:1412/v1/chat/completions');
+  assert.equal(
+    chatCompletionsUrl('https://api.meta.ai/v1/chat/completions'),
+    'https://api.meta.ai/v1/chat/completions'
+  );
+  assert.equal(chatCompletionsUrl('https://api.meta.ai/v1?x=1#frag'), 'https://api.meta.ai/v1/chat/completions');
+  assert.throws(() => chatCompletionsUrl(''), (err) => err instanceof MuseError && err.code === 'config');
+  assert.throws(() => chatCompletionsUrl('api.meta.ai/v1'), (err) => err instanceof MuseError && err.code === 'config');
+  assert.throws(() => chatCompletionsUrl('ftp://api.meta.ai/v1'), (err) => err instanceof MuseError && err.code === 'config');
+});
+
+await testAsync('Muse: chatCompletion gọi đúng request, đọc báo cáo và tách link Thread', async () => {
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    calls.push({ url, init });
+    return {
+      ok: true,
+      status: 200,
+      text: async () =>
+        JSON.stringify({
+          model: 'muse-spark-1.3',
+          choices: [
+            {
+              message: {
+                content: '## 1. Tổng quan\nĐiểm TB 5,75.\n\nThread: https://muse.ai/thread/abc-123',
+              },
+            },
+          ],
+          usage: { prompt_tokens: 10, completion_tokens: 30, total_tokens: 321 },
+        }),
+    };
+  };
+  const res = await chatCompletion({
+    settings: {
+      profile: 'meta',
+      endpoint: 'https://api.meta.ai/v1',
+      model: 'muse-spark-1.3',
+      apiKey: 'sk-test-secret',
+    },
+    messages: [{ role: 'user', content: 'xin chào' }],
+    fetchImpl,
+    maxTokens: 800,
+  });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, 'https://api.meta.ai/v1/chat/completions');
+  assert.equal(calls[0].init.method, 'POST');
+  assert.equal(calls[0].init.headers.Authorization, 'Bearer sk-test-secret');
+  assert.equal(calls[0].init.headers['Content-Type'], 'application/json');
+  assert.deepEqual(JSON.parse(calls[0].init.body), {
+    model: 'muse-spark-1.3',
+    messages: [{ role: 'user', content: 'xin chào' }],
+    stream: false,
+    max_tokens: 800,
+  });
+  assert.equal(res.content, '## 1. Tổng quan\nĐiểm TB 5,75.');
+  assert.equal(res.threadUrl, 'https://muse.ai/thread/abc-123');
+  assert.equal(res.model, 'muse-spark-1.3');
+  assert.equal(res.usage.total_tokens, 321);
+  assert.equal(res.endpoint, 'https://api.meta.ai/v1');
+  assert.equal(res.requestedModel, 'muse-spark-1.3');
+});
+
+await testAsync('Muse: lỗi HTTP/mạng thành MuseError tiếng Việt và không lộ API key', async () => {
+  const settings = {
+    profile: 'meta',
+    endpoint: 'https://api.meta.ai/v1',
+    model: 'muse-spark-1.3',
+    apiKey: 'sk-bi-mat-123',
+  };
+  const messages = [{ role: 'user', content: 'xin chào' }];
+  const reply = (status, payload) => async () => ({
+    ok: status >= 200 && status < 300,
+    status,
+    text: async () => (typeof payload === 'string' ? payload : JSON.stringify(payload)),
+  });
+  const expectErr = async (status, payload, code) => {
+    let thrown = null;
+    try {
+      await chatCompletion({ settings, messages, fetchImpl: reply(status, payload) });
+    } catch (err) {
+      thrown = err;
+    }
+    assert.ok(thrown instanceof MuseError, `phải ném MuseError cho HTTP ${status}`);
+    assert.equal(thrown.code, code);
+    assert.equal(thrown.status, status);
+    assert.ok(!thrown.message.includes('sk-bi-mat-123'), 'không được lộ API key trong thông báo');
+    assert.ok(!String(thrown.hint || '').includes('sk-bi-mat-123'));
+    return thrown;
+  };
+  const auth = await expectErr(401, { error: { message: 'Invalid key sk-bi-mat-123' } }, 'auth');
+  assert.ok(auth.message.includes('***'));
+  await expectErr(403, { error: 'forbidden' }, 'auth');
+  await expectErr(404, { error: { message: 'model not found' } }, 'not-found');
+  await expectErr(429, 'rate limited', 'rate-limit');
+  await expectErr(400, { error: { message: 'bad' } }, 'bad-request');
+  await expectErr(500, 'server boom', 'server');
+
+  let netErr = null;
+  try {
+    await chatCompletion({
+      settings: {
+        profile: 'gateway',
+        endpoint: 'http://127.0.0.1:1412/v1',
+        model: 'muse-chat',
+        apiKey: 'k',
+      },
+      messages,
+      fetchImpl: async () => {
+        throw new Error('Failed to fetch');
+      },
+    });
+  } catch (err) {
+    netErr = err;
+  }
+  assert.ok(netErr instanceof MuseError);
+  assert.equal(netErr.code, 'network');
+  assert.match(netErr.message, /Muse Gateway/);
+  assert.match(netErr.hint, /localhost/);
+
+  // Phản hồi không phải JSON / thiếu nội dung
+  let parseErr = null;
+  try {
+    await chatCompletion({ settings, messages, fetchImpl: reply(200, '<html>oops</html>') });
+  } catch (err) {
+    parseErr = err;
+  }
+  assert.ok(parseErr instanceof MuseError);
+  assert.equal(parseErr.code, 'parse');
+});
+
+await testAsync('Muse: timeout, hủy chủ động và kiểm tra kết nối ngắn', async () => {
+  const hangingFetch = (url, init) =>
+    new Promise((resolve, reject) => {
+      init.signal.addEventListener('abort', () => {
+        const err = new Error('aborted');
+        err.name = 'AbortError';
+        reject(err);
+      });
+    });
+  let timedOut = null;
+  const started = Date.now();
+  try {
+    await chatCompletion({
+      settings: { profile: 'custom', endpoint: 'https://ai.example.com/v1', model: 'm', apiKey: '' },
+      messages: [{ role: 'user', content: 'x' }],
+      fetchImpl: hangingFetch,
+      timeoutMs: 30,
+    });
+  } catch (err) {
+    timedOut = err;
+  }
+  assert.ok(timedOut instanceof MuseError);
+  assert.equal(timedOut.code, 'timeout');
+  assert.ok(Date.now() - started < 2000);
+
+  const ctrl = new AbortController();
+  ctrl.abort();
+  let aborted = null;
+  try {
+    await chatCompletion({
+      settings: { profile: 'custom', endpoint: 'https://ai.example.com/v1', model: 'm' },
+      messages: [{ role: 'user', content: 'x' }],
+      fetchImpl: hangingFetch,
+      timeoutMs: 5000,
+      signal: ctrl.signal,
+    });
+  } catch (err) {
+    aborted = err;
+  }
+  assert.ok(aborted instanceof MuseError);
+  assert.equal(aborted.code, 'aborted');
+
+  let seen = null;
+  const res = await testMuseConnection({
+    settings: { profile: 'custom', endpoint: 'https://ai.example.com/v1', model: 'm' },
+    fetchImpl: async (url, init) => {
+      seen = { url, init, body: JSON.parse(init.body) };
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ choices: [{ message: { content: 'OK' } }] }),
+      };
+    },
+  });
+  assert.equal(res.content, 'OK');
+  assert.equal(seen.url, 'https://ai.example.com/v1/chat/completions');
+  assert.equal(seen.body.messages.at(-1).content, 'Trả lời đúng một từ: OK');
+  assert.equal(seen.body.stream, false);
+  assert.ok(!('Authorization' in seen.init.headers));
 });
 
 console.log(`\n${passed} test đạt, ${failures.length} lỗi`);

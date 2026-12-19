@@ -7,10 +7,16 @@ const PARTS = ['part1', 'part2', 'part3'];
 const LIMITS = [120, 8, 6];
 qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
 
-export function parseQr(text) {
-  if (typeof text !== 'string' || text.length > 2300 || !text.startsWith(PREFIX)) {
-    throw new Error('Đây không phải mã QR KIM Grade được hỗ trợ.');
-  }
+const UNSUPPORTED_QR = 'Đây không phải mã QR KIM Grade hoặc TNMaker được hỗ trợ.';
+
+function trimBlankTail(list) {
+  let end = list.length;
+  while (end > 0 && !list[end - 1]) end -= 1;
+  return list.slice(0, end);
+}
+
+function parseKg1Qr(text) {
+  if (text.length > 2300) throw new Error(UNSUPPORTED_QR);
   let p;
   try { p = JSON.parse(text.slice(PREFIX.length)); }
   catch { throw new Error('Dữ liệu trong mã QR bị lỗi.'); }
@@ -37,6 +43,93 @@ export function parseQr(text) {
   }
   if (p.type === 'key' && !PARTS.some((part) => answers[part].some(Boolean))) throw new Error('Mã QR đáp án đang trống.');
   return { type: p.type, code: p.code, ...(p.type === 'submission' ? { sbd: p.sbd } : {}), answers };
+}
+
+/** Đọc chuỗi đáp án một mã đề trong QR TNMaker (TLTN-BGD-2025-YoungMix, type 6). */
+function parseTnmakerCode(raw, code) {
+  if (typeof raw !== 'string' || raw.length > 900) {
+    throw new Error(`Chuỗi đáp án của mã ${code} trong QR TNMaker không hợp lệ.`);
+  }
+  const chunks = raw.split('#');
+  if (chunks.length > 3) throw new Error(`Chuỗi đáp án của mã ${code} trong QR TNMaker có quá nhiều phần.`);
+  let p2Raw = null;
+  let p3Raw = null;
+  if (chunks.length === 3) {
+    [, p2Raw, p3Raw] = chunks;
+  } else if (chunks.length === 2) {
+    const seg = chunks[1];
+    const upper = seg.toUpperCase().replaceAll('Đ', 'D');
+    if (/^[DS_\s]+$/.test(upper) && /[DS]/.test(upper)) p2Raw = seg;
+    else p3Raw = seg;
+  }
+  // Phần I: mỗi ký tự A–E là một câu, "?" là câu bỏ trống.
+  const part1 = trimBlankTail([...chunks[0].trim()].map((ch) => {
+    if (ch === '?') return '';
+    const upper = ch.toUpperCase();
+    if (upper >= 'A' && upper <= 'D') return upper;
+    if (upper === 'E') throw new Error(`Mã ${code}: QR TNMaker có đáp án Phần I là E, KIM Grade chỉ chấm A–D.`);
+    throw new Error(`Mã ${code}: Phần I trong QR TNMaker có ký tự không hợp lệ.`);
+  }));
+  // Phần II: mỗi câu tối đa 4 ý Đ/S, các câu cách nhau bằng "_".
+  // TNMaker ghi "Đ" (U+0110); KIM Grade cũng lưu "Đ" nên chuẩn hoá về đúng ký tự này.
+  const part2 = [];
+  if (p2Raw !== null) {
+    for (const group of p2Raw.split('_')) {
+      const token = group.trim().toUpperCase().replaceAll('Đ', 'D');
+      if (!token) continue;
+      if (!/^[DS]{1,4}$/.test(token)) {
+        throw new Error(`Mã ${code}: Phần II trong QR TNMaker phải gồm Đ/S, tối đa 4 ý mỗi câu.`);
+      }
+      part2.push(token.replaceAll('D', 'Đ'));
+    }
+  }
+  // Phần III: các đáp số cách nhau bằng "_", dấu chấm thập phân của TNMaker đổi thành phẩy.
+  const part3 = [];
+  if (p3Raw !== null) {
+    for (const group of p3Raw.split('_')) {
+      const token = group.trim().replace(/^["'\s]+|["'\s]+$/g, '').replace(/\?+$/g, '').replace(/\s+/g, '');
+      if (!token) { part3.push(''); continue; }
+      if (!Number.isFinite(normalizeNum(token))) {
+        throw new Error(`Mã ${code}: Phần III trong QR TNMaker có đáp án không phải số.`);
+      }
+      part3.push(token.replace('.', ','));
+    }
+  }
+  return { part1, part2: trimBlankTail(part2), part3: trimBlankTail(part3) };
+}
+
+/**
+ * QR đáp án TNMaker (qr-code.tnmaker.net, mẫu TLTN-BGD-2025-YoungMix, type 6):
+ * {"success":true,"type":6,"101":"BCAD?C#ĐĐSĐ_SĐĐĐ#485_1.02", ...}
+ * Mỗi QR chứa tối đa 9 mã đề; trả về { type: 'keys', source: 'tnmaker', keys }.
+ */
+export function parseTnmakerQr(text) {
+  if (text.length > 6000) throw new Error(UNSUPPORTED_QR);
+  let p;
+  try { p = JSON.parse(text); }
+  catch { throw new Error(UNSUPPORTED_QR); }
+  if (!p || typeof p !== 'object' || Array.isArray(p) || p.success !== true || p.type !== 6) {
+    throw new Error(UNSUPPORTED_QR);
+  }
+  const keys = {};
+  let filled = 0;
+  for (const [code, raw] of Object.entries(p)) {
+    if (code === 'success' || code === 'type') continue;
+    if (!/^\d{1,4}$/.test(code)) {
+      throw new Error(`Mã đề "${code}" trong QR TNMaker không hợp lệ (chỉ nhận 1–4 chữ số).`);
+    }
+    const answers = parseTnmakerCode(raw, code);
+    if (!PARTS.some((part) => answers[part].some(Boolean))) continue;
+    keys[code] = answers;
+    filled += 1;
+  }
+  if (!filled) throw new Error('Mã QR đáp án TNMaker đang trống.');
+  return { type: 'keys', source: 'tnmaker', keys };
+}
+
+export function parseQr(text) {
+  if (typeof text !== 'string' || !text) throw new Error(UNSUPPORTED_QR);
+  return text.startsWith(PREFIX) ? parseKg1Qr(text) : parseTnmakerQr(text);
 }
 
 export function qrMatrix(payload) {

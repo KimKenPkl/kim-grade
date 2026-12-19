@@ -677,7 +677,11 @@ export function renderScan(root, ctx) {
       onclick: () => openQrTools({
         title: 'Quét QR bài làm',
         onRead: (decoded) => {
-          if (decoded.type !== 'submission') throw new Error('Đây là QR đáp án. Hãy nhập trong màn Đáp án.');
+          if (decoded.type !== 'submission') {
+            throw new Error(decoded.type === 'keys'
+              ? 'Đây là QR đáp án TNMaker. Hãy nhập trong màn Đáp án.'
+              : 'Đây là QR đáp án. Hãy nhập trong màn Đáp án.');
+          }
           if (state.activeExamId !== exam.id) throw new Error('Bài kiểm tra đã đổi. Hãy mở lại trình quét.');
           const key = exam.keys?.[decoded.code];
           if (!key || !Object.values(key).some((part) => part?.some(Boolean))) {

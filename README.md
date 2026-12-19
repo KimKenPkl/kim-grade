@@ -30,10 +30,11 @@ Tôi dùng thử một công cụ chấm phiếu phổ biến (ChamPro) và ghi 
 | Không có CSP/HSTS trên trang thanh toán và trang chấm | Trang tĩnh không form đăng nhập, không cookie, không gọi API ra ngoài. Không có bí mật nào để đánh cắp |
 | Sửa đáp án sau khi chấm phải sửa từng bài | **Chấm lại toàn bộ kỳ thi** một nút: đổi đáp án xong, mọi bài được tính lại và báo số bài thay đổi điểm |
 
-Thêm ba thứ bản gốc chưa có:
+Thêm bốn thứ bản gốc chưa có:
 
 - **Soát trước khi lưu**: mỗi ảnh hiện ảnh gốc bên cạnh form đáp án, cảnh báo tô 2 ô, tô mờ, và bấm một cảnh báo là nhảy đúng câu đó.
 - **Thống kê dạy học**: phổ điểm thang 10, trung vị, độ lệch chuẩn, tỉ lệ đúng từng câu, câu khó nhất, so sánh theo lớp.
+- **Đánh giá tình hình học tập bằng Muse AI (tùy chọn)**: bấm một nút trong Thống kê để Muse tóm tắt phổ điểm, câu khó và gợi ý chữa bài thành báo cáo Markdown; mặc định chỉ gửi mã ẩn danh HS01, HS02…, có sẵn cách chép lời nhắc làm thủ công nếu không muốn gọi API.
 - **Sao lưu có kiểm tra toàn vẹn**: manifest kèm SHA-256, khôi phục sai tệp là báo lỗi rõ ràng thay vì ghi đè dữ liệu.
 
 ## 2. So sánh nhanh
@@ -49,24 +50,26 @@ Thông tin về sản phẩm khác lấy từ trang công khai của họ (12/20
 | Phiếu 3 phần (18 TN · 4 Đ/S · 6 ngắn) | Có | Có | Tùy phiếu QM | Không (tự định nghĩa câu) | Không |
 | Sửa đáp án rồi chấm lại toàn bộ | Có | Không | Không rõ | Có | Có |
 | Phân tích từng câu / phổ điểm | Có | Hạn chế | Có | Có | Rất mạnh |
+| Đánh giá học tập bằng AI | Có (Muse AI, tùy chọn) | Không rõ | Không rõ | Không rõ | Không rõ |
 | Xuất bảng điểm | CSV | Có | Có | CSV | CSV |
 | Phù hợp nhất | Lớp học, chấm nhanh, không muốn phụ thuộc dịch vụ | Lớp học | Trường/lớp có tài khoản | Lớp học quốc tế | Đại học, bài tự luận nộp scan |
 
 Điểm mạnh thật của đối thủ, nói cho công bằng: ZipGrade có app di động mượt và kho phiếu in sẵn; chamthi.com/chamnhanh.net có hệ sinh thái trộn đề, tạo đề, chấm thi và hỗ trợ tiếng Việt; Gradescope chấm cả bài tự luận viết tay và rubric rất tốt. KIM Grade chỉ làm đúng một việc: phiếu trắc nghiệm A4, tại chỗ, không tài khoản.
 
-## 3. Dùng trong 5 bước
+## 3. Dùng trong 6 bước
 
 1. **Tạo kỳ thi** — đặt tên, chọn phiếu, nhập mã đề (ví dụ `101, 102`). Mỗi mã có bộ đáp án riêng.
-2. **Nhập đáp án** — gõ trực tiếp, dán nhanh (`1 A` mỗi dòng), hoặc nhập CSV 4 cột `Mã đề, Phần, Câu, Đáp án`.
+2. **Nhập đáp án** — gõ trực tiếp, dán nhanh (`1 A` mỗi dòng), nhập CSV 4 cột `Mã đề, Phần, Câu, Đáp án`, hoặc quét QR đáp án KIM Grade / TNMaker.
 3. **In phiếu** — in đúng 100%, A4 dọc, **không** chọn "Fit to page". 4 ô đen ở góc là mốc căn chỉnh.
 4. **Quét** — tải nhiều ảnh một lúc hoặc chụp bằng điện thoại. Máy đọc lần lượt; ảnh nào lỗi thì báo lỗi riêng, không chặn cả hàng đợi.
 5. **Soát & lưu** — kiểm tra SBD, mã đề, các câu bị cảnh báo; lưu xong tự mở bài kế tiếp.
+6. **Đánh giá (tùy chọn)** — mở **Thống kê**, bấm **Đánh giá bằng Muse AI** để xem báo cáo tóm tắt tình hình học tập; dữ liệu học sinh được ẩn danh thành mã `HS01, HS02…` trước khi gửi, hoặc chép lời nhắc sang Muse.ai làm thủ công.
 
 Mẹo để đọc chính xác: nền sáng đều, chụp từ trên xuống thấy đủ 4 góc, tô kín ô, tẩy sạch khi đổi đáp án. Ảnh nghiêng nhẹ vẫn đọc được (đã test 2°); nghiêng quá 20° hoặc giấy cong dễ sai.
 
 ## 4. Các loại phiếu
 
-**QR ngay trong KIM Grade:** Trong **Đáp án → Nhập / xuất đáp án → QR đáp án**, tạo mã PNG cho mã đề đang chọn hoặc nhập lại từ ảnh/camera. Trong **Chấm bài**, chọn **Chấm từ QR** để đọc bài làm, soát và lưu; có thể tạo QR bài làm từ màn **Nhập tay**. QR dùng định dạng KIM Grade, không phải định dạng TNMaker. Camera cần HTTPS hoặc localhost. QR chứa dữ liệu gốc, không nên đăng công khai.
+**QR ngay trong KIM Grade:** Trong **Đáp án → Nhập / xuất đáp án → QR đáp án**, tạo mã PNG cho mã đề đang chọn hoặc nhập lại từ ảnh/camera. Ô **QR đáp án** đọc được cả QR định dạng KIM Grade lẫn QR đáp án TNMaker (`{"success":true,"type":6,...}`, mẫu TLTN-BGD-2025-YoungMix, tối đa 9 mã đề mỗi QR, do qr-code.tnmaker.net hoặc trang Trộn đề tạo) — quét lần lượt từng mã QR nếu có nhiều mã. Trong **Chấm bài**, chọn **Chấm từ QR** để đọc bài làm, soát và lưu; có thể tạo QR bài làm từ màn **Nhập tay**. Camera cần HTTPS hoặc localhost. QR chứa dữ liệu gốc, không nên đăng công khai.
 
 **Đáp án nhiều lựa chọn & câu sai đề:** Ở Phần I, bấm lần lượt nhiều chữ cái (A rồi B) để lưu `A|B`: học sinh chọn A, B hoặc cả A và B đều được điểm; tô thêm C hoặc D thì không được điểm. Nút **✓** ở cuối mỗi câu (hoặc ký hiệu `*`) đánh dấu câu sai đề và cho đủ điểm câu đó, kể cả học sinh bỏ trống — áp dụng cho cả Phần I và Phần III (trả lời ngắn). Ô đáp án để trắng là câu không dùng. Lưu đáp án sẽ chấm lại các bài đã lưu của những mã còn trong kỳ thi.
 
@@ -99,6 +102,21 @@ Dành cho trường/tổ chấm nhiều môn trong cùng một đợt: một bà
 
 Phần II cho phép `*` để bỏ qua một ý khi chấm. Phần III nhận cả `1,5` và `1.5` (nhiều đáp án ngăn bởi `|`), có dung sai tùy chọn (ví dụ ±0,05); nút **✓** (hoặc `*`) cho điểm cả câu kể cả bỏ trống.
 
+### Đánh giá tình hình học tập bằng Muse AI
+
+Trong **Thống kê**, bấm **Đánh giá bằng Muse AI** để nhờ Muse tóm tắt tình hình học tập của phạm vi đang lọc (môn / lớp / phòng thi): phổ điểm, tỉ lệ đạt, điểm mạnh, câu khó, nhóm học sinh cần hỗ trợ và gợi ý chữa bài.
+
+- **Dữ liệu gửi đi:** bản tóm tắt số liệu gọn (phổ điểm, trung bình, trung vị, độ lệch chuẩn, tỉ lệ đúng từng phần / từng câu, nhóm học sinh) — không gửi đề bài, ảnh phiếu hay bài làm gốc.
+- **Ẩn danh mặc định:** học sinh được thay bằng mã `HS01, HS02…`; bảng đối chiếu mã ↔ họ tên/SBD chỉ nằm trên máy này. Có thể tích **Gửi kèm họ tên và SBD học sinh** nếu muốn báo cáo gọi tên học sinh.
+- **Kết nối:** mở **Cài đặt kết nối Muse AI** trong hộp thoại để chọn mẫu:
+  - **Muse Gateway** — `http://127.0.0.1:1412/v1`, model `muse-chat` (mặc định khi chạy `npm run serve` trên localhost).
+  - **Meta API** — `https://api.meta.ai/v1`, model `muse-spark-1.3` (mặc định trên trang HTTPS công khai).
+  - **Tùy chỉnh** — bất kỳ endpoint OpenAI-compatible `/chat/completions` nào.
+  API key chỉ lưu trong `localStorage` của trình duyệt này, không vào IndexedDB, không nằm trong tệp ZIP sao lưu. Nút **Lưu & kiểm tra kết nối** gửi một câu ngắn để thử.
+- **Không gọi API trực tiếp:** bấm **Chép lời nhắc**, dán vào một cuộc trò chuyện mới trên Muse.ai, rồi bấm **Dán câu trả lời** để dán kết quả trở lại và bấm **Hiển thị báo cáo**. Cách này không cần API key và không gửi dữ liệu từ trình duyệt.
+- Báo cáo trả về được hiển thị dạng Markdown an toàn (escape HTML trước), kèm link **Mở thread trên Muse.ai** nếu gateway trả về `Thread: https://muse.ai/thread/...`.
+- Trang HTTPS công khai không gọi được gateway `http://127.0.0.1:1412` (trình duyệt chặn mixed content / private network access), nên mặc định trên web dùng Meta API; muốn dùng gateway local hãy chạy bản local (`npm run serve`).
+
 ## 5. OMR chạy thế nào
 
 Không OpenCV, không WASM, không CDN:
@@ -126,12 +144,13 @@ Vì bản in và bộ đọc dùng **cùng một mô tả layout milimét** (`js
 - **Thu nhỏ ảnh một lần:** `decodeFile` vẽ ảnh trực tiếp về cỡ hồ sơ rồi đưa vào OMR, bỏ lượt 1600 px trung gian trên đường quét.
 - **QR** quét ở độ phân giải nhẹ theo hồ sơ, định kỳ thử khung nét hơn để không trượt mã dày; quét ảnh thử lần lượt cỡ nhẹ rồi cỡ dự phòng.
 
-Đo trên máy phát triển (`node tests/bench.mjs`, `node tests/prof.mjs`; số dao động theo tải máy): phiếu 3 phần 840 px ~30–33 ms (trước 50,5 ms); 3360 px ~180–207 ms (trước 217,3 ms); 2310 px ~97–146 ms (trước 122,0 ms); khung camera 511×702 chỉ dò 4 góc ~6 ms. Kết quả chấm giữ nguyên qua 33 test và đối chiếu các cỡ ảnh quét.
+Đo trên máy phát triển (`node tests/bench.mjs`, `node tests/prof.mjs`; số dao động theo tải máy): phiếu 3 phần 840 px ~30–33 ms (trước 50,5 ms); 3360 px ~180–207 ms (trước 217,3 ms); 2310 px ~97–146 ms (trước 122,0 ms); khung camera 511×702 chỉ dò 4 góc ~6 ms. Kết quả chấm giữ nguyên qua 46 test và đối chiếu các cỡ ảnh quét.
 
 ## 6. Dữ liệu và quyền riêng tư
 
-- Không đăng nhập, không cookie, không analytics, không gọi mạng sau khi tải trang.
+- Không đăng nhập, không cookie, không analytics, không gọi mạng sau khi tải trang — trừ khi bạn chủ động bấm **Phân tích bằng Muse** hoặc **Lưu & kiểm tra kết nối** trong hộp thoại Muse AI.
 - Kỳ thi, học sinh, bài chấm: IndexedDB. Ảnh phiếu: Blob trong store `photos`.
+- **Muse AI (tùy chọn):** chỉ khi bạn bấm phân tích, một bản tóm tắt số liệu mới được gửi tới API bạn chọn (Muse Gateway local, Meta API hoặc endpoint tùy chỉnh qua HTTPS). Mặc định học sinh được ẩn danh thành `HS01, HS02…`; tắt mặc định ô gửi họ tên/SBD. API key chỉ nằm trong `localStorage` của trình duyệt này, không vào IndexedDB và không vào tệp ZIP sao lưu. Từ trang HTTPS (`kimkenpkl.github.io`), trình duyệt chặn gọi `http://127.0.0.1:1412` nên mặc định dùng Meta API; muốn dùng gateway local hãy chạy bản local.
 - **Sao lưu ZIP** ở màn Sao lưu: `data.json` + `manifest.json` (SHA-256) + `photos/*.jpg`. Khôi phục sẽ thay toàn bộ dữ liệu hiện có, và có kiểm tra toàn vẹn trước khi ghi.
 - Xoá dữ liệu trình duyệt là mất dữ liệu. Hãy xuất ZIP sau mỗi buổi chấm, và bật "lưu trữ bền vững" trong màn Sao lưu.
 
@@ -143,7 +162,7 @@ Giới hạn đã biết: không đồng bộ nhiều máy; không đọc chữ 
 git clone https://github.com/KimKenPkl/kim-grade.git
 cd kim-grade
 npm run serve          # http://127.0.0.1:5173
-npm test               # 33 test layout / chấm điểm / OMR / hồ sơ thiết bị / Excel / sao lưu / ZIP / nhập DSHS / QR
+npm test               # 46 test layout / chấm điểm / OMR / hồ sơ thiết bị / Excel / sao lưu / ZIP / nhập DSHS / QR / Muse AI
 ```
 
 Không cần `npm install` — không có dependency.
@@ -169,15 +188,20 @@ js/xlsx.js            đọc/ghi Excel .xlsx thuần JS (không SheetJS)
 js/zip.js             ZIP store + giải nén thuần JS
 js/csv.js             CSV RFC 4180 kèm BOM cho Excel
 js/backup.js          xuất/khôi phục ZIP có SHA-256
+js/qr.js              tạo/đọc QR đáp án KIM Grade và TNMaker (type 6, nhiều mã đề)
+js/ai-report.js       gom số liệu học tập, dựng lời nhắc Muse, đọc phản hồi, render Markdown an toàn
+js/muse-client.js     gọi API OpenAI-compatible + cài đặt kết nối Muse (localStorage)
 js/raster.js          dựng ảnh phiếu tổng hợp cho test OMR
-js/ui/*.js            từng màn hình (gồm live-camera.js)
+js/ui/*.js            từng màn hình (gồm live-camera.js, muse-panel.js)
 assets/               phiếu gốc Bộ GDĐT 2025 (PDF + ảnh xem trước)
-tests/run.mjs         33 test không cần trình duyệt
+tests/run.mjs         46 test không cần trình duyệt
 tests/bench.mjs       đo tốc độ OMR / detectMarkers trước-sau tối ưu
 tests/prof.mjs        phân rã thời gian từng công đoạn OMR
 tests/exam-flow.py    Playwright: tạo bài, nhập đáp án, quét ảnh
 tests/limited-flow.py Playwright: luồng chấm tập trung (Limited)
 tests/qr-flow.py      Playwright: tạo QR đáp án, quét ảnh QR, chấm bài từ QR
+tests/tnmaker-qr-flow.py Playwright: nhập QR đáp án TNMaker nhiều mã đề vào màn Đáp án
+tests/muse-flow.py    Playwright: đánh giá Muse AI (mock API, chép lời nhắc, dán tay, lỗi xác thực)
 tests/three-code-flow.py Playwright: phiếu 3 phần mã đề 3 số (007)
 tests/p3-tick-flow.py Playwright: nút tích ✓ Phần III, khôi phục giá trị cũ, chấm bỏ trống vẫn có điểm
 scripts/serve.mjs     máy chủ tĩnh để chạy thử
