@@ -1,4 +1,4 @@
-import { el, icon, openModal, closeModal, confirmDialog, toast, emptyState, fmtNum } from './common.js';
+import { el, icon, openModal, closeModal, confirmDialog, toast, emptyState, fmtNum, photoWithFlags } from './common.js';
 import { state, examById, studentBySbd, upsertResult, savePhoto, removePhoto, setActiveExam, uid } from '../state.js';
 import { buildSheet, sheetBadge } from '../layout.js';
 import { decodeSheet } from '../omr.js';
@@ -274,21 +274,33 @@ function openReview(item) {
     return flagsForCode(exam, decoded, codeInput.value.trim());
   }
 
+  const photoHost = el('div', {});
+  function renderPhoto() {
+    if (!item.previewUrl) return;
+    photoHost.replaceChildren(
+      photoWithFlags(
+        el('img', { class: 'review-photo', src: item.previewUrl, alt: 'Ảnh phiếu vừa chụp' }),
+        currentFlags()
+      )
+    );
+  }
+
   function renderFlags() {
     const code = codeInput.value.trim();
     const flags = currentFlags();
     flagTitle.textContent = flags.length ? `Cần soát ${flags.length} chỗ` : 'Không có cảnh báo';
     flagList.replaceChildren();
-    for (const f of flags) {
+    flags.forEach((f, i) => {
       flagList.append(
         el('button', {
           type: 'button',
           class: 'flag-chip',
-          text: flagText(exam, f, code),
+          text: `${i + 1}. ${flagText(exam, f, code)}`,
           onclick: () => form?.focusFlag(f.key),
         })
       );
-    }
+    });
+    renderPhoto();
   }
 
   function buildForm(code) {
@@ -367,7 +379,7 @@ function openReview(item) {
   // Ảnh + cảnh báo
   const left = el('div', { class: 'review-left' });
   if (item.previewUrl) {
-    left.append(el('img', { class: 'review-photo', src: item.previewUrl, alt: 'Ảnh phiếu vừa chụp' }));
+    left.append(photoHost);
   } else {
     left.append(el('div', { class: 'review-photo placeholder', html: icon('edit', 28) + '<span>Nhập tay</span>' }));
   }

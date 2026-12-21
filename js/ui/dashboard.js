@@ -93,7 +93,7 @@ function openDashboardMenu(ctx) {
         }),
         window.CPNative ? null : el('a', {
           class: 'btn btn-primary',
-          href: 'https://github.com/KimKenPkl/kim-grade-app/releases/download/v1.1.0/kim-grade-1.1.apk',
+          href: 'https://github.com/KimKenPkl/kim-grade-app/releases/download/v1.2.0/kim-grade-1.2.apk',
           text: 'Tải app Android (.apk)',
         })
       ),

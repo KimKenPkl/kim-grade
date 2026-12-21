@@ -46,7 +46,7 @@ scripts/build-android.ps1 đóng gói: web + assets -> aapt -> javac -> d8 -> zi
 pwsh -File scripts/build-android.ps1
 ```
 
-Kết quả mặc định: `%USERPROFILE%\Downloads\cham-phieu-android\kim-grade-1.1.apk` (thư mục ra và tên khóa ký giữ tên cũ để dùng lại đúng khóa đã ký bản 1.1).
+Kết quả mặc định: `%USERPROFILE%\Downloads\cham-phieu-android\kim-grade-1.2.apk` (thư mục ra và tên khóa ký giữ tên cũ để dùng lại đúng khóa đã ký bản 1.1/1.2).
 (kèm `…​.sha256`). Không ghi gì vào repo, không commit, không đẩy lên đâu cả.
 
 Tuỳ chọn:
@@ -81,7 +81,7 @@ Nhớ tăng `android:versionCode` / `android:versionName` trong
 
 ## Cài trên điện thoại
 
-1. Chuyển `kim-grade-1.1.apk` sang máy (cáp, Zalo, Drive…).
+1. Chuyển `kim-grade-1.2.apk` sang máy (cáp, Zalo, Drive…).
 2. Mở tệp → cho phép "Cài đặt ứng dụng không rõ nguồn gốc" cho ứng dụng đang mở tệp.
 3. Cài xong, mở **KIM Grade**; lần đầu bấm **Chụp phiếu** để cấp quyền camera.
 

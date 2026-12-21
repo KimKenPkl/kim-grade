@@ -286,6 +286,12 @@ test('OMR phát hiện tô hai ô (ambiguous)', () => {
   assert.equal(r.answers.part1[0], 'AC');
   const double = r.flags.filter((f) => f.type === 'double');
   assert.ok(double.length >= 1, 'phải có cờ tô hai ô: ' + JSON.stringify(r.flags));
+  for (const f of r.flags) {
+    assert.ok(
+      Number.isFinite(f.x) && f.x >= 0 && f.x <= 1 && Number.isFinite(f.y) && f.y >= 0 && f.y <= 1,
+      'cảnh báo phải kèm toạ độ chuẩn hoá để khoanh lên ảnh: ' + JSON.stringify(f)
+    );
+  }
 });
 
 test('OMR đọc phiếu 120 câu', () => {

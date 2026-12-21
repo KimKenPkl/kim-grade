@@ -10,6 +10,7 @@ import {
   fmtNum,
   fmtDate,
   fmtDateTime,
+  photoWithFlags,
 } from './common.js';
 import {
   state,
@@ -195,7 +196,9 @@ function openDetail(exam, result, ctx) {
 
   if (result.flags?.length) {
     const flags = el('div', { class: 'flag-list' });
-    for (const f of result.flags) flags.append(el('span', { class: 'flag-chip static', text: flagLabel(exam, f, result.code) }));
+    result.flags.forEach((f, i) => {
+      flags.append(el('span', { class: 'flag-chip static', text: `${i + 1}. ${flagLabel(exam, f, result.code)}` }));
+    });
     body.append(el('h4', { class: 'bd-title', text: `Cảnh báo khi đọc (${result.flags.length})` }), flags);
   }
 
@@ -213,7 +216,9 @@ function openDetail(exam, result, ctx) {
         }
         const url = URL.createObjectURL(p.blob);
         photoUrls.push(url);
-        photoBox.replaceChildren(el('img', { src: url, alt: `Ảnh phiếu SBD ${result.sbd}` }));
+        photoBox.replaceChildren(
+          photoWithFlags(el('img', { src: url, alt: `Ảnh phiếu SBD ${result.sbd}` }), result.flags)
+        );
       })
       .catch(() => photoBox.replaceChildren(el('p', { class: 'muted small', text: 'Không đọc được ảnh phiếu.' })));
   } else {

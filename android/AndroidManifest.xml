@@ -1,17 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="vn.champhieu.app"
-    android:versionCode="2"
-    android:versionName="1.1">
+    android:versionCode="3"
+    android:versionName="1.2">
 
   <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
 
   <!--
-    Quyền duy nhất: CAMERA, chỉ dùng cho chế độ chụp phiếu trong app.
-    Không INTERNET, không đọc/ghi bộ nhớ, không vị trí, không micro.
-    Mọi tệp web chạy từ asset trong APK, không nạp gì từ mạng.
+    Quyền CAMERA: chỉ dùng cho chế độ chụp phiếu trong app.
+    Quyền INTERNET: chỉ để tính năng tùy chọn "Đánh giá bằng Muse AI" gọi API
+    HTTPS do người dùng tự cấu hình; chấm bài và toàn bộ dữ liệu vẫn ở trên máy.
+    Không đọc/ghi bộ nhớ, không vị trí, không micro.
   -->
   <uses-permission android:name="android.permission.CAMERA" />
+  <uses-permission android:name="android.permission.INTERNET" />
   <uses-feature android:name="android.hardware.camera" android:required="false" />
   <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
 

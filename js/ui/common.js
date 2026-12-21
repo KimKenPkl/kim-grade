@@ -261,3 +261,29 @@ export function debounce(fn, ms = 220) {
     t = setTimeout(() => fn(...args), ms);
   };
 }
+
+/**
+ * Bọc ảnh phiếu và khoanh các vị trí OMR cần soát (toạ độ chuẩn hoá 0..1).
+ * @param {HTMLImageElement} img
+ * @param {Array<{type?:string,x?:number,y?:number}>} flags
+ */
+export function photoWithFlags(img, flags = []) {
+  const frame = el('div', { class: 'photo-frame' });
+  frame.append(img);
+  let n = 0;
+  for (const [i, f] of (flags || []).entries()) {
+    if (!Number.isFinite(f?.x) || !Number.isFinite(f?.y)) continue;
+    if (f.x < 0 || f.x > 1 || f.y < 0 || f.y > 1) continue;
+    n += 1;
+    frame.append(
+      el('span', {
+        class: `photo-mark${f.type === 'faint' ? ' is-faint' : ''}`,
+        style: { left: `${(f.x * 100).toFixed(2)}%`, top: `${(f.y * 100).toFixed(2)}%` },
+        text: String(i + 1),
+        'aria-hidden': 'true',
+      })
+    );
+  }
+  frame.dataset.marks = String(n);
+  return frame;
+}

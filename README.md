@@ -2,7 +2,7 @@
 
 `copyright@kimkenpkl`
 
-**[Tải KIM Grade cho Android (.apk)](https://github.com/KimKenPkl/kim-grade-app/releases/download/v1.1.0/kim-grade-1.1.apk)** — Android 8.0 trở lên. Có thể dùng web nếu không muốn cài. Tệp APK 1.1 hiện được lưu ở release của repo `kim-grade-app`; mã nguồn và bản web chính thức nằm ở repo `kim-grade` này.
+**[Tải KIM Grade cho Android (.apk)](https://github.com/KimKenPkl/kim-grade-app/releases/download/v1.2.0/kim-grade-1.2.apk)** — Android 8.0 trở lên. Có thể dùng web nếu không muốn cài. Tệp APK 1.2 (có nhập QR đáp án TNMaker, đánh giá bằng Muse AI, khoanh vị trí cần soát trên ảnh phiếu) được lưu ở release của repo `kim-grade-app`; mã nguồn và bản web chính thức nằm ở repo `kim-grade` này.
 
 **[Mở KIM Grade](https://kimkenpkl.github.io/kim-grade/)** → **Kiểm tra** → **Tạo bài mới** (dấu +) → chọn loại phiếu và nhập Excel SmartTest / YoungMix (`.xlsx`) hoặc nhập đáp án bằng tay → lưu đáp án → **Chấm bài** → **Bảng điểm** để tải Excel/CSV hoặc xem tổng hợp.
 
@@ -148,9 +148,9 @@ Vì bản in và bộ đọc dùng **cùng một mô tả layout milimét** (`js
 
 ## 6. Dữ liệu và quyền riêng tư
 
-- Không đăng nhập, không cookie, không analytics, không gọi mạng sau khi tải trang — trừ khi bạn chủ động bấm **Phân tích bằng Muse** hoặc **Lưu & kiểm tra kết nối** trong hộp thoại Muse AI.
+- Không đăng nhập, không cookie, không analytics, không gọi mạng sau khi tải trang — trừ khi bạn chủ động bấm **Phân tích bằng Muse** hoặc **Lưu & kiểm tra kết nối** trong hộp thoại Muse AI. Bản APK khai báo quyền `INTERNET` chỉ cho lần gọi chủ động đó; chấm bài và lưu dữ liệu vẫn chạy hoàn toàn ngoại tuyến.
 - Kỳ thi, học sinh, bài chấm: IndexedDB. Ảnh phiếu: Blob trong store `photos`.
-- **Muse AI (tùy chọn):** chỉ khi bạn bấm phân tích, một bản tóm tắt số liệu mới được gửi tới API bạn chọn (Muse Gateway local, Meta API hoặc endpoint tùy chỉnh qua HTTPS). Mặc định học sinh được ẩn danh thành `HS01, HS02…`; tắt mặc định ô gửi họ tên/SBD. API key chỉ nằm trong `localStorage` của trình duyệt này, không vào IndexedDB và không vào tệp ZIP sao lưu. Từ trang HTTPS (`kimkenpkl.github.io`), trình duyệt chặn gọi `http://127.0.0.1:1412` nên mặc định dùng Meta API; muốn dùng gateway local hãy chạy bản local.
+- **Muse AI (tùy chọn):** chỉ khi bạn bấm phân tích, một bản tóm tắt số liệu mới được gửi tới API bạn chọn (Muse Gateway local, Meta API hoặc endpoint tùy chỉnh qua HTTPS). Mặc định học sinh được ẩn danh thành `HS01, HS02…`; tắt mặc định ô gửi họ tên/SBD. API key chỉ nằm trong `localStorage` của trình duyệt này, không vào IndexedDB và không vào tệp ZIP sao lưu. Từ trang HTTPS (`kimkenpkl.github.io`), trình duyệt chặn gọi `http://127.0.0.1:1412` nên mặc định dùng Meta API; muốn dùng gateway local hãy chạy bản local. Trong APK, API Muse cần là địa chỉ HTTPS công khai (Meta API hoặc tùy chỉnh); gateway `127.0.0.1` chỉ dùng trên bản chạy local.
 - **Sao lưu ZIP** ở màn Sao lưu: `data.json` + `manifest.json` (SHA-256) + `photos/*.jpg`. Khôi phục sẽ thay toàn bộ dữ liệu hiện có, và có kiểm tra toàn vẹn trước khi ghi.
 - Xoá dữ liệu trình duyệt là mất dữ liệu. Hãy xuất ZIP sau mỗi buổi chấm, và bật "lưu trữ bền vững" trong màn Sao lưu.
 

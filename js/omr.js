@@ -601,6 +601,14 @@ export function decodeSheet(imageData, sheet, opts = {}) {
 
   const decided = new Map();
   const flags = [];
+  // Vị trí cảnh báo trên ảnh (toạ độ chuẩn hoá 0..1) để khoanh lên ảnh phiếu.
+  const pointOf = (bubble) => {
+    const p = mapPoint(H, bubble.x, bubble.y);
+    return {
+      x: Math.round((p.x / w) * 10000) / 10000,
+      y: Math.round((p.y / h) * 10000) / 10000,
+    };
+  };
 
   for (const [key, list] of groups) {
     list.sort((a, b) => b.score - a.score);
@@ -622,12 +630,13 @@ export function decodeSheet(imageData, sheet, opts = {}) {
          const others = list.slice(1).filter((mark) => mark.score >= markedAt * 0.9 && mark.score >= top.score * 0.75);
          if (top.bubble.section === 'part1') char = [top.char, ...others.map((mark) => mark.char)].sort().join('');
          flags.push({ key, type: 'double', chosen: top.char,
-           other: top.bubble.section === 'part1' ? others.map((mark) => mark.char).join('/') : second.char });
+           other: top.bubble.section === 'part1' ? others.map((mark) => mark.char).join('/') : second.char,
+           ...pointOf(top.bubble) });
       }
     } else if (top.score >= faintAt) {
       char = top.char;
       state = 'faint';
-      flags.push({ key, type: 'faint', chosen: top.char, score: Math.round(top.score) });
+      flags.push({ key, type: 'faint', chosen: top.char, score: Math.round(top.score), ...pointOf(top.bubble) });
     }
 
     decided.set(key, { char, state, score: top.score });

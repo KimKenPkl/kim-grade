@@ -53,7 +53,9 @@ import java.util.Map;
  * Nguyên tắc:
  *  - Toàn bộ HTML/CSS/JS nằm trong APK (assets/www) và được phục vụ qua một
  *    origin HTTPS cục bộ (https://appassets.androidplatform.net/assets/).
- *    Không có yêu cầu mạng nào ra ngoài; WebView chặn mọi URL khác.
+ *    Chấm bài chạy hoàn toàn ngoại tuyến; WebView chặn http và mọi URL không
+ *    phải HTTPS. HTTPS ra ngoài chỉ dùng khi người dùng chủ động bấm
+ *    "Đánh giá bằng Muse AI" / "Kiểm tra kết nối" tới API đã cấu hình.
  *  - Quyền CAMERA được cấp đúng lúc: chỉ khi trang đang ở màn quét (#/scan),
  *    chỉ cho yêu cầu video (không micro), và chỉ sau khi người dùng đồng ý.
  *  - Tải tệp (CSV/ZIP do app tạo) đi qua SAF (ACTION_CREATE_DOCUMENT);
@@ -263,7 +265,12 @@ public final class MainActivity extends Activity {
     if (!"https".equals(scheme)) {
       return "http".equals(scheme) ? blocked() : null;
     }
-    if (!HOST.equals(u.getHost()) || u.getPort() != -1) {
+    if (!HOST.equals(u.getHost())) {
+      // HTTPS ra ngoài (API Muse AI người dùng tự cấu hình) để WebView tự gọi.
+      // http đã bị chặn ở trên; usesCleartextTraffic=false chặn thêm ở tầng hệ thống.
+      return null;
+    }
+    if (u.getPort() != -1) {
       return blocked();
     }
     String path = u.getPath();
@@ -285,7 +292,7 @@ public final class MainActivity extends Activity {
               + "img-src 'self' data: blob:; "
               + "media-src 'self' blob: data:; "
               + "font-src 'self' data:; "
-              + "connect-src 'self' data: blob:; "
+              + "connect-src 'self' data: blob: https:; "
               + "worker-src 'self' blob:; "
               + "frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'");
       return new WebResourceResponse(mimeFor(rel), charsetFor(rel), 200, "OK", headers, in);
