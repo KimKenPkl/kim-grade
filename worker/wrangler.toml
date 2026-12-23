@@ -1,0 +1,26 @@
+# KIM Grade — Cloudflare Worker proxy AI (giấu API key ở phía máy chủ)
+# Đọc worker/README.md để biết các bước deploy. Không commit secret vào file này:
+# mọi API key đều đặt bằng `npx wrangler secret put <TÊN>`.
+
+name = "kim-grade-ai"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+
+# Workers AI: cho phép Worker gọi model AI chạy trên hạ tầng Cloudflare
+# mà không cần API key ngoài. Bỏ qua nếu chỉ dùng Groq/Gemini/OpenRouter/Meta.
+[ai]
+binding = "AI"
+
+[vars]
+# Để trống = tự chọn theo thứ tự: Groq -> Gemini -> OpenRouter -> Meta -> Workers AI.
+# Đặt một trong: groq | gemini | openrouter | meta | workers-ai để ép provider.
+AI_PROVIDER = ""
+# Các origin được phép gọi Worker (cách nhau bằng dấu phẩy, không khoảng trắng thừa ở đầu/cuối mỗi mục).
+# Thêm domain riêng của trường nếu có, ví dụ https://diem.example.edu.vn
+ALLOWED_ORIGINS = "https://kimkenpkl.github.io,http://localhost:5173,http://127.0.0.1:5173,http://localhost:5199,http://127.0.0.1:5199,http://localhost:5218,http://127.0.0.1:5218"
+
+# Tùy chọn nâng cao (chưa bật): lưu bộ đếm rate-limit dùng chung bằng KV
+# thay cho bộ nhớ trong isolate (xem chú thích trong src/index.js).
+# [[kv_namespaces]]
+# binding = "RATE_LIMIT_KV"
+# id = "<id-kv-cua-ban>"

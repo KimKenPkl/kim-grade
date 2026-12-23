@@ -169,6 +169,30 @@ function quadFromMask(mask, w, h) {
   return null;
 }
 
+/** Độ tương phản trung bình dọc chu vi tứ giác: mép giấy thật có cạnh sáng/tối rõ. */
+function edgeContrast(quad, blurred, w, h) {
+  const at = (x, y) => blurred[Math.round(clamp(y, 0, h - 1)) * w + Math.round(clamp(x, 0, w - 1))];
+  let sum = 0;
+  let n = 0;
+  for (let e = 0; e < 4; e += 1) {
+    const a = quad[e];
+    const b = quad[(e + 1) % 4];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = (-dy / len) * 3;
+    const ny = (dx / len) * 3;
+    for (let k = 1; k < 20; k += 1) {
+      const t = k / 20;
+      const px = a.x + dx * t;
+      const py = a.y + dy * t;
+      sum += Math.abs(at(px + nx, py + ny) - at(px - nx, py - ny));
+      n += 1;
+    }
+  }
+  return n ? sum / n : 0;
+}
+
 /**
  * Tìm 4 góc tờ phiếu trên ảnh (toạ độ pixel của ảnh gốc), thứ tự TL, TR, BR, BL.
  * Trả về null nếu không chắc chắn (ảnh đã cắt sát phiếu hoặc nền rối).
@@ -206,23 +230,36 @@ export function detectPaperQuad(imageData, opts = {}) {
     }
   }
 
+  // Thử nhiều ngưỡng quanh Otsu: ảnh nền lệch sáng một ngưỡng duy nhất dễ mất mép giấy.
   const t = otsu(blurred);
-  const bright = new Uint8Array(w * h);
-  const dark = new Uint8Array(w * h);
-  for (let i = 0; i < w * h; i += 1) {
-    bright[i] = blurred[i] > t ? 1 : 0;
-    dark[i] = blurred[i] <= t ? 1 : 0;
-  }
-
   const candidates = [];
-  const fromBright = quadFromMask(bright, w, h);
-  if (fromBright) candidates.push(fromBright);
-  const fromDark = quadFromMask(dark, w, h);
-  if (fromDark) candidates.push(fromDark);
+  const seen = new Set();
+  const pushCand = (q) => {
+    if (!q) return;
+    const key = q.map((p) => `${Math.round(p.x / 8)},${Math.round(p.y / 8)}`).join(';');
+    if (seen.has(key)) return;
+    seen.add(key);
+    candidates.push(q);
+  };
+  for (const tk of [t, t + 15, t - 15, t + 30, t - 30]) {
+    const tt = clamp(tk, 5, 250);
+    const bright = new Uint8Array(w * h);
+    const dark = new Uint8Array(w * h);
+    for (let i = 0; i < w * h; i += 1) {
+      const v = blurred[i] > tt;
+      bright[i] = v ? 1 : 0;
+      dark[i] = v ? 0 : 1;
+    }
+    pushCand(quadFromMask(bright, w, h));
+    pushCand(quadFromMask(dark, w, h));
+  }
   if (!candidates.length) return null;
 
-  // Ưu tiên tứ giác có diện tích lớn hơn (tờ giấy chiếm phần lớn ảnh).
-  candidates.sort((a, b) => areaOf(b) - areaOf(a));
+  // Chấm ứng viên theo độ tương phản cạnh (mép giấy thật) cộng diện tích,
+  // thay vì chỉ lấy tứ giác to nhất dễ nhận nhầm mặt bàn/vật sáng nền.
+  const imgArea = w * h;
+  const candScore = (q) => edgeContrast(q, blurred, w, h) * (0.5 + areaOf(q) / imgArea);
+  candidates.sort((a, b) => candScore(b) - candScore(a));
   const quad = candidates[0];
   const sx = ow / w;
   const sy = oh / h;

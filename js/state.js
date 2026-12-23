@@ -13,6 +13,9 @@ export const DEFAULT_SETTINGS = Object.freeze({
   school: '',
   defaultCopies: 40,
   theme: 'auto',
+  glassTransparency: 50,
+  glassIntensity: 100,
+  glassContrast: false,
   scanMaxWidth: 1100,
   fillThreshold: 42,
   faintThreshold: 24,
@@ -20,6 +23,31 @@ export const DEFAULT_SETTINGS = Object.freeze({
 });
 
 const THEME_KEY = 'kim-grade-theme';
+const GLASS_KEY = 'kim-grade-glass';
+
+export function normalizeGlassSettings(settings = {}) {
+  const percent = (value, fallback) => Number.isFinite(value)
+    ? Math.max(0, Math.min(100, Math.round(value))) : fallback;
+  return {
+    glassTransparency: percent(settings.glassTransparency, DEFAULT_SETTINGS.glassTransparency),
+    glassIntensity: percent(settings.glassIntensity, DEFAULT_SETTINGS.glassIntensity),
+    glassContrast: settings.glassContrast === true,
+  };
+}
+
+export function applyGlass(settings, { remember = false } = {}) {
+  const clean = normalizeGlassSettings(settings);
+  if (remember) {
+    try { globalThis.localStorage?.setItem(GLASS_KEY, JSON.stringify(clean)); }
+    catch { /* IndexedDB remains the source of truth. */ }
+  }
+  const root = globalThis.document?.documentElement;
+  if (!root) return;
+  root.style.setProperty('--glass-transparency', clean.glassTransparency / 50);
+  root.style.setProperty('--glass-intensity', clean.glassIntensity / 100);
+  root.dataset.glassContrast = String(clean.glassContrast);
+  root.dataset.glassSolid = String(clean.glassTransparency === 0);
+}
 export const THEMES = Object.freeze(['light', 'dark', 'auto']);
 
 /** Quyết định giao diện thực dùng: 'auto' theo cài đặt hệ điều hành. */
@@ -102,6 +130,7 @@ export async function initState() {
   state.results = results.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
   state.settings = { ...DEFAULT_SETTINGS, ...(settingsRec?.value || {}) };
   applyTheme(state.settings.theme);
+  applyGlass(state.settings, { remember: true });
   state.activeExamId = activeRec?.value || state.exams[0]?.id || null;
   state.ready = true;
   notify();
@@ -293,9 +322,12 @@ export async function importStudents(rows) {
 }
 
 export async function saveSettings(patch) {
-  state.settings = { ...state.settings, ...patch };
+  const next = { ...state.settings, ...patch };
+  Object.assign(next, normalizeGlassSettings(next));
+  await dbPut(STORES.meta, { key: 'settings', value: next });
+  state.settings = next;
   applyTheme(state.settings.theme);
-  await dbPut(STORES.meta, { key: 'settings', value: state.settings });
+  applyGlass(state.settings, { remember: true });
   notify();
   return state.settings;
 }
@@ -341,6 +373,7 @@ export async function clearAllData() {
   state.activeExamId = null;
   state.settings = { ...DEFAULT_SETTINGS };
   applyTheme(state.settings.theme);
+  applyGlass(state.settings, { remember: true });
   notify();
 }
 
@@ -369,6 +402,7 @@ export async function replaceAllData({ exams = [], students = [], results = [], 
   state.results = results.slice().sort((a, b) => String(b.sbd || '').localeCompare(String(a.sbd || ''), 'vi'));
   state.settings = { ...DEFAULT_SETTINGS, ...(settings || {}) };
   applyTheme(state.settings.theme);
+  applyGlass(state.settings, { remember: true });
   state.activeExamId = state.exams[0]?.id || null;
   await dbPut(STORES.meta, { key: 'activeExamId', value: state.activeExamId });
   notify();

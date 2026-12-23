@@ -557,6 +557,83 @@ test('Nhập bảng dọc, không bỏ qua câu thiếu', () => {
   assert.throws(() => importAnswerKeys([[header, ...rows.slice(1)]], cloneSections('3part')), /câu 1/);
 });
 
+test('Nhập ngang linh hoạt: tiêu đề phía trên, cột STT, Đề/Câu, Câu 1/1./1a., cột phụ, ký tự lạ', () => {
+  const p1Head = Array.from({ length: 18 }, (_, i) => (i === 0 ? 'Câu 1' : i === 1 ? '2.' : String(i + 1)));
+  const p2Head = [1, 2, 3, 4].flatMap((q) => [...'abcd'].map((l) => (q === 1 && l === 'a' ? '1a.' : q === 1 && l === 'b' ? 'Câu 1b' : `${q}${l}`)));
+  const p3Head = Array.from({ length: 6 }, (_, i) => (i === 0 ? 'Câu 1' : i === 1 ? '2.' : String(i + 1)));
+  const header = ['Đề/Câu', ...p1Head, ...p2Head, ...p3Head, 'Ghi chú'];
+  const row = [
+    101,
+    'a, b', 'e', ...Array(16).fill('A'),
+    'Đúng', 'Sai', 'True', 'False', ...Array(3).fill(['Đ', 'S', 'Đ', 'S']).flat(),
+    '✓', '1,5', '12', '0,25', '7', '100',
+    'ghi chú tự do',
+  ];
+  const sheet = [['Bảng đáp án'], [], ['STT', ...header], [99, ...row]];
+  const res = importAnswerKeys([sheet], cloneSections('3part'), { codeDigits: 4 });
+  assert.deepEqual(res.codes, ['0101'], 'mã dạng số phải tự pad số 0 đầu');
+  assert.equal(res.keys['0101'].part1[0], 'A|B');
+  assert.equal(res.keys['0101'].part1[1], 'E');
+  assert.equal(res.keys['0101'].part2[0], 'ĐSĐS');
+  assert.equal(res.keys['0101'].part3[0], '*', '✓ là câu sai đề');
+  assert.equal(res.keys['0101'].part3[1], '1,5');
+  const headerExtra = [...header.slice(0, -1), '19', 'Ghi chú'];
+  const rowExtra = [...row.slice(0, -1), 'A', 'x'];
+  assert.throws(
+    () => importAnswerKeys([[['STT', ...headerExtra], [99, ...rowExtra]]], cloneSections('3part')),
+    /ngoài loại phiếu/,
+    'cột câu thừa có đáp án vẫn phải chặn'
+  );
+});
+
+test('Nhập dọc linh hoạt: Câu – Mã đề, cột STT/Ghi chú, ✓ và Đ/S dạng chữ', () => {
+  const answers = [
+    '✓', ...Array(17).fill('A'),
+    'Đ S Đ S', 'True/False/True/False', '1/0/1/0', 'ĐSĐS',
+    '0', '0', '0', '0', '0', '✓',
+  ];
+  const sheet = [
+    [],
+    ['STT', 'Câu – Mã đề', '101', 'Ghi chú'],
+    ...answers.map((v, i) => [i + 1, i + 1, v, 'x']),
+  ];
+  const res = importAnswerKeys([sheet], cloneSections('3part'), { codeDigits: 3 });
+  assert.deepEqual(res.codes, ['101']);
+  assert.equal(res.keys['101'].part1[0], '*');
+  assert.equal(res.keys['101'].part2[0], 'ĐSĐS');
+  assert.equal(res.keys['101'].part2[1], 'ĐSĐS');
+  assert.equal(res.keys['101'].part2[2], 'ĐSĐS');
+  assert.equal(res.keys['101'].part3[5], '*');
+});
+
+test('Limited linh hoạt: AB không pipe, e,a, ✓, True/False, cột phụ, pad mã 4 số', () => {
+  const val = (q) => (q === 1 ? 'AB' : q === 2 ? 'e, a' : q === 3 ? '✓' : q === 41 ? 'True False True False' : q === 49 ? '✓' : '');
+  const header = ['Câu\\Mã đề', '111', 'Ghi chú'];
+  const rows = Array.from({ length: 56 }, (_, i) => [i + 1, val(i + 1), 'phụ']);
+  const res = importCentralKeys([[header, ...rows]], { codeDigits: 4 });
+  assert.deepEqual(res.codes, ['0111']);
+  assert.equal(res.keys['0111'].part1[0], 'A|B');
+  assert.equal(res.keys['0111'].part1[1], 'A|E');
+  assert.equal(res.keys['0111'].part1[2], '*');
+  assert.equal(res.keys['0111'].part2[0], 'ĐSĐS');
+  assert.equal(res.keys['0111'].part3[0], '*');
+  assert.deepEqual(res.codeSections['0111'], { part1: 3, part2: 1, part3: 1 });
+});
+
+test('Nhập nhiều sheet: gộp mã khác nhau, cùng mã khác đáp án thì chặn', () => {
+  const verticalSheet = (code, ch) => {
+    const answers = [...Array(18).fill(ch), ...Array(4).fill('ĐSĐS'), ...Array(6).fill('0')];
+    return [['Câu\\Mã đề', code], ...answers.map((v, i) => [i + 1, v])];
+  };
+  const res = importAnswerKeys([verticalSheet('101', 'A'), verticalSheet('102', 'B')], cloneSections('3part'));
+  assert.deepEqual(res.codes, ['101', '102']);
+  assert.equal(res.keys['102'].part1[0], 'B');
+  assert.throws(
+    () => importAnswerKeys([verticalSheet('101', 'A'), verticalSheet('101', 'B')], cloneSections('3part')),
+    /trùng/
+  );
+});
+
 test('OMR đọc phiếu 12/4/6 và chấm đúng thang 10', () => {
   const exam = makeExam();
   exam.sections = cloneSections('12-4-6');
@@ -667,6 +744,23 @@ await testAsync('Đọc tệp XLSX thật rồi nhập đáp án bảng dọc', 
   assert.deepEqual(imported.codes, ['0101']);
   assert.equal(imported.keys['0101'].part2[3], 'ĐSĐS');
   assert.equal(imported.keys['0101'].part3[5], '1,5');
+});
+
+await testAsync('Đọc XLSX: ô hợp nhất chép giá trị ô trên-trái xuống toàn vùng', async () => {
+  const esc2 = (v) => String(v).replaceAll('&', '&amp;').replaceAll('<', '&lt;');
+  const cell2 = (ref, value) => `<c r="${ref}" t="inlineStr"><is><t>${esc2(value)}</t></is></c>`;
+  const rows2 = `<row r="1">${cell2('A1', 'Tiêu đề gộp')}</row><row r="2">${cell2('A2', 'x')}${cell2('B2', 'y')}</row>`;
+  const enc2 = new TextEncoder();
+  const xlsx2 = zipStore([
+    { name: '[Content_Types].xml', data: enc2.encode('<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>') },
+    { name: 'xl/workbook.xml', data: enc2.encode('<?xml version="1.0"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Gop o" sheetId="1" r:id="rId1"/></sheets></workbook>') },
+    { name: 'xl/_rels/workbook.xml.rels', data: enc2.encode('<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>') },
+    { name: 'xl/worksheets/sheet1.xml', data: enc2.encode(`<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${rows2}</sheetData><mergeCells count="1"><mergeCell ref="A1:C1"/></mergeCells></worksheet>`) },
+  ]);
+  const sheets2 = await readXlsx(xlsx2);
+  assert.deepEqual(sheets2[0][0].slice(0, 3), ['Tiêu đề gộp', 'Tiêu đề gộp', 'Tiêu đề gộp']);
+  assert.equal(sheets2[0][1][0], 'x');
+  assert.equal(sheets2[0][1][1], 'y');
 });
 
 test('PWA: manifest, service worker và phiên bản đồng bộ', () => {
@@ -1523,6 +1617,251 @@ test('Docscan: nhận diện 4 góc tờ phiếu trên mặt bàn và làm thẳ
   assert.deepEqual(r.answers.part1, keys.part1);
   assert.deepEqual(r.answers.part2.map((x) => x.join('')), keys.part2);
   assert.equal(detectPaperQuad({ width: 4, height: 4, data: new Uint8ClampedArray(64).fill(255) }), null);
+});
+
+test('OMR: vệt chói đèn phủ ô đã tô vẫn đọc đúng đáp án kèm cờ glare', () => {
+  const sheet = buildSheet('3part');
+  const bubbleA = sheet.bubbles.find((b) => b.section === 'part1' && b.q === 0 && b.char === 'A');
+  const marks = {
+    sbd: '00123456',
+    code: '101',
+    part1: Array.from({ length: 18 }, (_, i) => 'ABCD'[i % 4]),
+    part2: Array(4).fill('ĐSĐS'),
+    part3: ['1,5', '12', '0,25', '7', '100', '3,14'],
+  };
+  const image = renderSheetImage('3part', marks, {
+    pxPerMm: 4,
+    glare: { cx: bubbleA.x, cy: bubbleA.y, rx: 3, ry: 3, strength: 1 },
+  });
+  const r = decodeSheet(image, sheet, { maxWidth: 1600 });
+  assert.equal(r.answers.part1[0], 'A', 'ô bị chói một phần vẫn phải đọc đúng');
+  assert.deepEqual(r.answers.part1.slice(1), marks.part1.slice(1), 'các câu khác không được lệch');
+  const glare = r.flags.filter((f) => f.type === 'glare' && f.key === 'part1|0|0');
+  assert.equal(glare.length, 1, 'phải có cờ glare để chặn tự-lưu và soát tay: ' + JSON.stringify(r.flags));
+  assert.equal(glare[0].chosen, 'A');
+});
+
+test('OMR: ảnh lệch sáng gradient và mờ sương vẫn đọc đúng SBD/mã đề/đáp án', () => {
+  const sheet = buildSheet('3part');
+  const marks = {
+    sbd: '00123456',
+    code: '101',
+    part1: Array.from({ length: 18 }, (_, i) => 'ABCD'[i % 4]),
+    part2: Array(4).fill('ĐSĐS'),
+    part3: ['1,5', '12', '0,25', '7', '100', '3,14'],
+  };
+  for (const illum of [{ gradX: 0.55 }, { gradX: -0.55 }, { factor: 0.55, offset: 110 }]) {
+    const image = renderSheetImage('3part', marks, { pxPerMm: 4, illum });
+    const r = decodeSheet(image, sheet, { maxWidth: 1600 });
+    assert.equal(r.sbd, '00123456', `illum ${JSON.stringify(illum)}`);
+    assert.equal(r.code, '101', `illum ${JSON.stringify(illum)}`);
+    assert.deepEqual(r.answers.part1, marks.part1, `illum ${JSON.stringify(illum)}`);
+    marks.part3.forEach((v, i) => {
+      assert.ok(answerMatches(v, r.answers.part3[i]), `illum ${JSON.stringify(illum)} phần III câu ${i + 1}: ${r.answers.part3[i]} != ${v}`);
+    });
+  }
+});
+
+test('Docscan: nền bàn lệch sáng gradient vẫn nhận đúng 4 góc và đọc được', () => {
+  const marks = {
+    sbd: '00123456',
+    code: '101',
+    part1: Array.from({ length: 18 }, (_, i) => 'ABCD'[i % 4]),
+    part2: Array(4).fill('ĐSĐS'),
+    part3: ['1,5', '12', '0,25', '7', '100', '3,14'],
+  };
+  const sheetImg = renderSheetImage('3part', marks, { pxPerMm: 2.4 });
+  const W = 900;
+  const H = 1100;
+  const quad = [
+    { x: 150, y: 90 },
+    { x: 770, y: 140 },
+    { x: 800, y: 1010 },
+    { x: 110, y: 960 },
+  ];
+  const photo = new Uint8ClampedArray(W * H * 4);
+  for (let y = 0; y < H; y += 1) {
+    for (let x = 0; x < W; x += 1) {
+      const v = Math.round(65 + (x / W) * 125);
+      const i = (y * W + x) * 4;
+      photo[i] = v;
+      photo[i + 1] = Math.max(0, v - 6);
+      photo[i + 2] = Math.max(0, v - 14);
+      photo[i + 3] = 255;
+    }
+  }
+  const sw = sheetImg.width;
+  const sh = sheetImg.height;
+  const inv = solveHomography(
+    quad.map((p) => [p.x, p.y]),
+    [[0, 0], [sw, 0], [sw, sh], [0, sh]]
+  );
+  for (let y = 0; y < H; y += 1) {
+    for (let x = 0; x < W; x += 1) {
+      const p = mapPoint(inv, x, y);
+      if (p.x < 0 || p.y < 0 || p.x >= sw - 1 || p.y >= sh - 1) continue;
+      const si = (Math.round(p.y) * sw + Math.round(p.x)) * 4;
+      const di = (y * W + x) * 4;
+      photo[di] = sheetImg.data[si];
+      photo[di + 1] = sheetImg.data[si + 1];
+      photo[di + 2] = sheetImg.data[si + 2];
+    }
+  }
+  const imageData = { width: W, height: H, data: photo };
+  const found = detectPaperQuad(imageData);
+  assert.ok(found, 'phải tìm thấy 4 góc trên nền gradient');
+  for (let i = 0; i < 4; i += 1) {
+    const d = Math.hypot(found[i].x - quad[i].x, found[i].y - quad[i].y);
+    assert.ok(d < 24, `góc ${i} lệch ${d.toFixed(1)} px`);
+  }
+  const flat = warpQuad(imageData, found, { maxWidth: 1100 });
+  const r = decodeSheet(flat, buildSheet('3part'), { maxWidth: 1600 });
+  assert.equal(r.sbd, '00123456');
+  assert.equal(r.code, '101');
+  assert.deepEqual(r.answers.part1, marks.part1);
+});
+
+await testAsync('Cloudflare Worker: health, CORS, proxy Groq, Workers AI và chặn token', async () => {
+  const worker = (await import('../worker/src/index.js')).default;
+  const envBase = { ALLOWED_ORIGINS: 'https://kimkenpkl.github.io,http://localhost:5199' };
+
+  let res = await worker.fetch(new Request('https://worker.example/health'), { ...envBase, GROQ_API_KEY: 'gk-test' });
+  assert.equal(res.status, 200);
+  let body = await res.json();
+  assert.equal(body.ok, true);
+  assert.equal(body.providers.groq, true);
+  assert.equal(body.providers.workersAi, false);
+  assert.equal(body.provider, 'groq');
+
+  res = await worker.fetch(new Request('https://worker.example/v1/chat/completions', {
+    method: 'OPTIONS',
+    headers: { Origin: 'https://kimkenpkl.github.io', 'Access-Control-Request-Method': 'POST' },
+  }), { ...envBase, GROQ_API_KEY: 'gk-test' });
+  assert.equal(res.status, 204);
+  assert.equal(res.headers.get('access-control-allow-origin'), 'https://kimkenpkl.github.io');
+
+  res = await worker.fetch(new Request('https://worker.example/v1/chat/completions', {
+    method: 'OPTIONS',
+    headers: { Origin: 'https://evil.example', 'Access-Control-Request-Method': 'POST' },
+  }), { ...envBase, GROQ_API_KEY: 'gk-test' });
+  assert.notEqual(res.headers.get('access-control-allow-origin'), 'https://evil.example');
+
+  const realFetch = globalThis.fetch;
+  let seen = null;
+  globalThis.fetch = async (url, init) => {
+    seen = { url: String(url), init };
+    return new Response(JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'OK Groq' } }] }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  };
+  try {
+    res = await worker.fetch(new Request('https://worker.example/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://kimkenpkl.github.io' },
+      body: JSON.stringify({ model: 'llama-3.3-70b-versatile', messages: [{ role: 'user', content: 'hi' }] }),
+    }), { ...envBase, GROQ_API_KEY: 'gk-test' });
+    assert.equal(res.status, 200);
+    body = await res.json();
+    assert.equal(body.choices[0].message.content, 'OK Groq');
+    assert.ok(seen.url.includes('api.groq.com'), seen.url);
+    assert.equal(seen.init.headers.Authorization, 'Bearer gk-test');
+
+    res = await worker.fetch(new Request('https://worker.example/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://kimkenpkl.github.io' },
+      body: JSON.stringify({ messages: [] }),
+    }), { ...envBase });
+    assert.equal(res.status, 503, 'chưa đặt provider nào phải báo 503 kèm hướng dẫn');
+
+    res = await worker.fetch(new Request('https://worker.example/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://kimkenpkl.github.io' },
+      body: JSON.stringify({ messages: [] }),
+    }), { ...envBase, GROQ_API_KEY: 'gk-test', WORKER_TOKEN: 's3cret' });
+    assert.equal(res.status, 401, 'có WORKER_TOKEN mà không gửi token phải bị chặn');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+
+  const envAi = {
+    ...envBase,
+    AI: {
+      run: async (model, input) => {
+        assert.ok(String(model).startsWith('@cf/'), model);
+        assert.equal(input.messages[0].content, 'hi');
+        return { response: 'Xin chào từ Workers AI' };
+      },
+    },
+  };
+  res = await worker.fetch(new Request('https://worker.example/v1/chat/completions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'http://localhost:5199' },
+    body: JSON.stringify({ model: 'muse-chat', messages: [{ role: 'user', content: 'hi' }] }),
+  }), envAi);
+  assert.equal(res.status, 200);
+  body = await res.json();
+  assert.equal(body.choices[0].message.content, 'Xin chào từ Workers AI');
+});
+
+const { buildStudentProfiles, summarizeTrend } = await import('../js/student-progress.js');
+
+test('Tiến độ học sinh: summarizeTrend phân loại tiến bộ/đi xuống/đi ngang', () => {
+  assert.equal(summarizeTrend([]).direction, 'insufficient');
+  assert.equal(summarizeTrend([]).latest, null);
+  assert.equal(summarizeTrend([80]).direction, 'insufficient');
+  assert.equal(summarizeTrend([80]).delta, null);
+  const up = summarizeTrend([50, 60, 75]);
+  assert.equal(up.direction, 'up');
+  assert.equal(up.delta, 15);
+  assert.ok(Math.abs(up.slope - 12.5) < 1e-9, `slope=${up.slope}`);
+  assert.equal(up.latest, 75);
+  assert.equal(up.best, 75);
+  const down = summarizeTrend([90, 70, 55]);
+  assert.equal(down.direction, 'down');
+  assert.equal(down.downStreak, 2);
+  assert.ok(Math.abs(down.slope + 17.5) < 1e-9, `slope=${down.slope}`);
+  assert.equal(summarizeTrend([70, 71, 70]).direction, 'flat');
+  assert.equal(summarizeTrend([50, 54]).direction, 'flat', '2 lần: delta < 5% là đi ngang');
+  assert.equal(summarizeTrend([50, 56]).direction, 'up', '2 lần: delta >= 5% là tiến bộ');
+  assert.equal(summarizeTrend([50, 44]).direction, 'down', '2 lần: delta <= -5% là đi xuống');
+});
+
+test('Tiến độ học sinh: gom theo SBD bỏ số 0 đầu, tổng các môn gần nhất', () => {
+  const exams = [
+    { id: 'cx', name: 'Chấm tập trung', central: true, subjectNames: { '01': 'Toán' } },
+    { id: 'e-lit', name: 'Văn cuối kì' },
+    { id: 'e-eng', name: 'Anh giữa kì' },
+  ];
+  const students = [{ sbd: '00123', name: 'Nguyễn An', className: '12A1', room: 'P01' }];
+  const results = [
+    { examId: 'e-lit', sbd: '0123', code: '201', score: 5, max: 10, createdAt: '2026-01-01T00:00:00.000Z' },
+    { examId: 'e-lit', sbd: '0123', code: '201', score: 7.5, max: 10, createdAt: '2026-02-01T00:00:00.000Z' },
+    { examId: 'cx', sbd: '0123', code: '0111', score: 8, max: 10, createdAt: '2026-02-10T00:00:00.000Z' },
+    { examId: 'e-eng', sbd: '0123', code: '301', score: 9, max: 10, createdAt: '2026-02-20T00:00:00.000Z' },
+    { examId: 'e-eng', sbd: '9999', code: '301', score: 4, max: 10, createdAt: '2026-02-20T00:00:00.000Z' },
+  ];
+  const profiles = buildStudentProfiles(results, exams, students);
+  assert.equal(profiles.length, 2);
+  const an = profiles.find((p) => p.key === 'sbd:123');
+  assert.ok(an, 'SBD 0123 (bài chấm) và 00123 (danh bạ) phải gom cùng một học sinh');
+  assert.equal(an.name, 'Nguyễn An');
+  assert.equal(an.className, '12A1');
+  assert.equal(an.attempts.length, 4);
+  assert.deepEqual(an.attempts.map((a) => a.score), [5, 7.5, 8, 9], 'attempts xếp tăng theo thời gian');
+  assert.equal(an.overall.direction, 'up');
+  assert.equal(an.subjects['e-lit'].summary.direction, 'up');
+  assert.equal(an.latestTotals.count, 3);
+  assert.equal(an.latestTotals.total, 24.5);
+  assert.equal(an.latestTotals.totalMax, 30);
+  assert.equal(an.latestTotals.complete, true);
+  assert.equal(an.latestTotals.bySubject['Toán'].score, 8);
+  assert.equal(an.latestTotals.bySubject['Văn cuối kì'].score, 7.5);
+  const other = profiles.find((p) => p.key === 'sbd:9999');
+  assert.ok(other);
+  assert.equal(other.latestTotals.count, 1);
+  assert.equal(other.latestTotals.complete, false);
+  assert.deepEqual(buildStudentProfiles([], [], []), []);
 });
 
 console.log(`\n${passed} test đạt, ${failures.length} lỗi`);

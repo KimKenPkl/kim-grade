@@ -23,6 +23,15 @@
             var meta = document.querySelector('meta[name="theme-color"]');
             if (meta) meta.setAttribute('content', '#121214');
           }
+          var glass = JSON.parse(localStorage.getItem('kim-grade-glass') || '{}') || {};
+          var pct = function (v, fallback) {
+            return Number.isFinite(v) ? Math.max(0, Math.min(100, Math.round(v))) : fallback;
+          };
+          var transparency = pct(glass.glassTransparency, 50);
+          root.style.setProperty('--glass-transparency', transparency / 50);
+          root.style.setProperty('--glass-intensity', pct(glass.glassIntensity, 100) / 100);
+          root.dataset.glassContrast = String(glass.glassContrast === true);
+          root.dataset.glassSolid = String(transparency === 0);
         } catch (err) {}
       })();
     </script>

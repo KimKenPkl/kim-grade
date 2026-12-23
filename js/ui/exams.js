@@ -11,7 +11,7 @@ import {
   codeDigitsOf,
   sheetBadge,
 } from '../layout.js';
-import { importAnswerKeys, importCentralKeys, CENTRAL_PART_RANGES } from '../key-import.js';
+import { importAnswerKeys, importCentralKeys, CENTRAL_PART_RANGES, isCentralKeySheet, normalizePart2Key, normalizeWaiverCell } from '../key-import.js';
 import { readXlsx, writeXlsx } from '../xlsx.js';
 import { printSheets, sheetSVG } from '../render-svg.js';
 import { toCSV, parseCSV, downloadText, downloadBlob, safeName } from '../csv.js';
@@ -47,16 +47,14 @@ export function emptyKey(sections) {
 }
 
 const normPart1 = (v) => {
-  const text = String(v || '').trim().toUpperCase();
+  const waived = normalizeWaiverCell(v);
+  if (waived === '*') return '*';
+  const text = String(waived || '').trim().toUpperCase().replace(/[\s,;]+/g, '');
   if (text === '*') return '*';
   return [...parseChoices(text)].join('|');
 };
 
-const normPart2 = (v) =>
-  String(v || '')
-    .toUpperCase()
-    .replace(/[^ĐS*-]/g, '')
-    .slice(0, 4);
+const normPart2 = (v) => normalizePart2Key(v).replace(/[^ĐS*-]/g, '').slice(0, 4);
 
 function parseCodes(text) {
   const seen = new Set();
@@ -611,7 +609,7 @@ function openAnswerEditor(examId, onSaved) {
   const keySummary = el('span', { class: 'muted', role: 'status' });
   const excelInput = el('input', {
     type: 'file',
-    accept: '.xlsx',
+    accept: '.xlsx,.xlsm',
     'aria-label': isCentralExam ? 'Chọn tệp Excel đáp án tổng hợp (Câu\\Mã đề)' : 'Chọn tệp đáp án SmartTest hoặc YoungMix',
   });
   const excelStatus = el('p', { role: 'status', class: 'muted' });
@@ -624,7 +622,7 @@ function openAnswerEditor(examId, onSaved) {
     info.append(el('p', {
       class: 'hint-box',
       style: { gridColumn: '1 / -1' },
-      text: 'Chấm tập trung (Limited): mã đề 4 chữ số, 2 chữ số đầu là mã môn. Câu 1–40 Phần I, 41–48 Phần II, 49–54 Phần III; câu không dùng để trắng.',
+      text: 'Chấm tập trung (Limited): mã đề 4 chữ số, 2 chữ số đầu là mã môn. Câu 1–40 Phần I, 41–48 Phần II, 49–56 Phần III; câu không dùng để trắng.',
     }));
   }
   const subjectHost = el('div', { class: 'kg-subjects', style: { gridColumn: '1 / -1' } });
@@ -671,21 +669,21 @@ function openAnswerEditor(examId, onSaved) {
     excelInput.disabled = true;
     excelStatus.textContent = 'Đang đọc đáp án…';
     try {
-      if (!/\.xlsx$/i.test(file.name) || file.size > 8 * 1024 * 1024) throw new Error('Chọn tệp .xlsx không quá 8 MB.');
+      if (!/\.x(?:lsx|lsm)$/i.test(file.name) || file.size > 8 * 1024 * 1024) throw new Error('Chọn tệp .xlsx/.xlsm không quá 8 MB.');
       const sheets = await readXlsx(await file.arrayBuffer());
       let imported;
       if (isCentralExam) {
-        imported = importCentralKeys(sheets);
+        imported = importCentralKeys(sheets, { codeDigits: 4 });
       } else {
-        const looksCentral = sheets.some((rows) => normHead(rows?.[0]?.[0]) === 'cau\\made');
+        const looksCentral = isCentralKeySheet(sheets);
         if (looksCentral) {
           throw new Error('Tệp này là bảng đáp án chấm tập trung (nhiều môn). Hãy tạo bài với tuỳ chọn “Chấm tập trung (Limited)”.');
         }
-        imported = importAnswerKeys(sheets, draft.sections);
+        imported = importAnswerKeys(sheets, draft.sections, { codeDigits: codeDigitsOf(kind) });
       }
       if (kind !== draft.sheetKind) throw new Error('Loại phiếu đã đổi. Hãy chọn lại tệp.');
       if (codeDigitsOf(kind) === 3 && imported.codes.some((code) => !/^\d{3}$/.test(code))) {
-        throw new Error('Tất cả mã đề trong Excel phải có đúng 3 chữ số. Dùng ô dạng văn bản để giữ số 0 ở đầu.');
+        throw new Error('Tất cả mã đề trong Excel phải có đúng 3 chữ số (mã dạng số thiếu số 0 ở đầu sẽ được tự thêm).');
       }
       const keep = draft.codes.filter((c) => !imported.codes.includes(c) && filledCount(draft.keys[c]) > 0);
       if (imported.codes.some((c) => filledCount(draft.keys[c])) && !window.confirm('Thay đáp án của các mã đề trùng trong tệp Excel?')) {

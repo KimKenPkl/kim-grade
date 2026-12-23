@@ -1,0 +1,20 @@
+# Header cho Cloudflare Pages (file này GitHub Pages bỏ qua, không hại gì).
+# Service worker PHẢI không bị cache cứng để người dùng nhận bản mới kịp thời.
+
+/sw.js
+  Cache-Control: no-cache
+
+/manifest.webmanifest
+  Cache-Control: public, max-age=3600
+
+/icons/*
+  Cache-Control: public, max-age=86400
+
+/assets/*
+  Cache-Control: public, max-age=3600
+
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(self), microphone=(), geolocation=()
+  X-Frame-Options: SAMEORIGIN

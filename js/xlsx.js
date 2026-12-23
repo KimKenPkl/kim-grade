@@ -517,6 +517,31 @@ function cellText(cell, shared) {
   return text == null ? '' : text; // mặc định: số
 }
 
+function colLettersToIndex(letters) {
+  let col = 0;
+  for (const ch of letters) col = col * 26 + (ch.charCodeAt(0) - 64);
+  return col - 1;
+}
+
+/** Đọc các vùng ô hợp nhất (<mergeCell ref="B1:E1"/>); Excel chỉ lưu giá trị ở ô trên-trái. */
+function parseMergeRanges(doc) {
+  const ranges = [];
+  const cells = doc.getElementsByTagName('mergeCell');
+  for (let i = 0; i < cells.length; i += 1) {
+    const ref = String(cells[i].getAttribute('ref') || '').trim().toUpperCase();
+    const m = ref.match(/^([A-Z]+)(\d+)(?::([A-Z]+)(\d+))?$/);
+    if (!m) continue;
+    const r0 = Number(m[2]) - 1;
+    const c0 = colLettersToIndex(m[1]);
+    const r1 = m[4] ? Number(m[4]) - 1 : r0;
+    const c1 = m[3] ? colLettersToIndex(m[3]) : c0;
+    if (r0 < 0 || c0 < 0 || r1 < r0 || c1 < c0) continue;
+    if (r1 >= MAX_ROWS || c1 >= MAX_COLS) throw new Error('Vùng ô hợp nhất vượt quá giới hạn đọc Excel.');
+    ranges.push({ r0, c0, r1, c1 });
+  }
+  return ranges;
+}
+
 /**
  * Chuyển một sheet XML thành mảng dòng × cột, giữ đúng vị trí ô trống.
  * @param {string} xml
@@ -570,6 +595,29 @@ function sheetRows(xml, shared) {
     const line = new Array(width);
     for (let c = 0; c < width; c += 1) line[c] = src[c] !== undefined ? src[c] : '';
     grid.push(line);
+  }
+
+  // Ô hợp nhất: chép giá trị ô trên-trái xuống toàn bộ vùng (kể cả phần vượt maxCol hiện có).
+  const merges = parseMergeRanges(doc);
+  if (merges.length) {
+    let needRows = grid.length;
+    let needCols = width;
+    for (const rg of merges) {
+      needRows = Math.max(needRows, rg.r1 + 1);
+      needCols = Math.max(needCols, rg.c1 + 1);
+    }
+    while (grid.length < needRows) grid.push(new Array(needCols).fill(''));
+    for (const line of grid) {
+      if (line.length < needCols) line.length = needCols;
+      for (let c = 0; c < needCols; c += 1) if (line[c] === undefined) line[c] = '';
+    }
+    for (const rg of merges) {
+      const value = grid[rg.r0][rg.c0];
+      if (!value) continue;
+      for (let r = rg.r0; r <= rg.r1; r += 1) {
+        for (let c = rg.c0; c <= rg.c1; c += 1) grid[r][c] = value;
+      }
+    }
   }
 
   // Bỏ dòng trống ở cuối (nhưng vẫn giữ ô trống bên trong).

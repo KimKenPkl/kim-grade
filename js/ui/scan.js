@@ -183,6 +183,7 @@ function flagText(exam, f, code = '') {
   const q = sectionQuestionNo(exam, f.key, code);
   if (f.type === 'double') return `${q}: tô nhiều ô (${f.chosen}/${f.other})`;
   if (f.type === 'faint') return `${q}: ô tô mờ`;
+  if (f.type === 'glare') return `${q}: nghi bị chói${f.chosen ? ` (${f.chosen}?)` : ''}`;
   return `${q}: cần soát`;
 }
 
@@ -255,6 +256,8 @@ async function tryAutoSave(exam, item) {
   if (code.length !== digits || !/^\d+$/.test(code)) return false;
   if (d.flags?.some((flag) => /^(sbd|code)\|/.test(flag.key))) return false;
   if (d.flags?.some((flag) => flag.type === 'double' && flag.key.startsWith('part1|'))) return false;
+  // Nghi chói đèn: ô có thể đã tô mà đọc ra trống, phải để người chấm xem ảnh.
+  if (d.flags?.some((flag) => flag.type === 'glare')) return false;
   if (!exam.keys?.[code]) return false;
   if (String(sbd).length < 4) return false;
 

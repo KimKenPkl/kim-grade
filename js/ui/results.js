@@ -68,6 +68,7 @@ function flagLabel(exam, f, code = '') {
   else label = sec;
   if (f.type === 'double') return `${label}: tô 2 ô (${f.chosen}/${f.other})`;
   if (f.type === 'faint') return `${label}: ô tô mờ`;
+  if (f.type === 'glare') return `${label}: nghi bị chói${f.chosen ? ` (${f.chosen}?)` : ''}`;
   return `${label}: cần soát`;
 }
 

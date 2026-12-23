@@ -1,9 +1,9 @@
 import { el, icon, confirmDialog, toast, field, fmtNum, fmtDateTime } from './common.js';
-import { state, saveSettings, clearAllData, applyTheme, DEFAULT_SETTINGS } from '../state.js';
+import { state, saveSettings, clearAllData, applyTheme, normalizeGlassSettings, DEFAULT_SETTINGS } from '../state.js';
 import { downloadBackup, importBackup } from '../backup.js';
 import { STORES, dbAll } from '../store.js';
 
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 const REPO = 'https://github.com/KimKenPkl/kim-grade';
 
 function mb(bytes) {
@@ -157,10 +157,55 @@ export function renderBackup(root, ctx) {
     }));
   });
   paintTheme();
+  const glass = normalizeGlassSettings(state.settings);
+  const glassSlider = (label, value, hint) => {
+    const input = el('input', { type: 'range', min: 0, max: 100, step: 5, value, class: 'glass-range' });
+    const output = el('span', { class: 'chip', 'aria-hidden': 'true' });
+    const refresh = () => {
+      output.textContent = `${input.value}%`;
+      input.setAttribute('aria-valuetext', `${input.value}%`);
+    };
+    input.addEventListener('input', refresh);
+    refresh();
+    return { input, refresh, row: el('div', {}, field(label, input, hint), output) };
+  };
+  const transparency = glassSlider('Độ trong suốt', glass.glassTransparency, '0% dùng nền đặc; tăng lên để thấy nền phía sau.');
+  const intensity = glassSlider('Cường độ hiệu ứng kính', glass.glassIntensity, 'Điều chỉnh độ mờ nền và ánh phản chiếu.');
+  const contrast = el('input', { type: 'checkbox', checked: glass.glassContrast });
+  function showGlass(values) {
+    transparency.input.value = values.glassTransparency;
+    intensity.input.value = values.glassIntensity;
+    contrast.checked = values.glassContrast;
+    transparency.refresh();
+    intensity.refresh();
+  }
+  async function storeGlass(reset = false) {
+    for (const control of [glassSave, glassReset, transparency.input, intensity.input, contrast]) control.disabled = true;
+    try {
+      const saved = await saveSettings(reset ? normalizeGlassSettings() : {
+        glassTransparency: transparency.input.valueAsNumber,
+        glassIntensity: intensity.input.valueAsNumber,
+        glassContrast: contrast.checked,
+      });
+      showGlass(saved);
+      toast(reset ? 'Đã khôi phục hiệu ứng mặc định' : 'Đã lưu hiệu ứng giao diện', 'ok');
+    } catch {
+      toast('Không lưu được hiệu ứng giao diện. Hãy thử lại.', 'err');
+    } finally {
+      for (const control of [glassSave, glassReset, transparency.input, intensity.input, contrast]) control.disabled = false;
+    }
+  }
+  const glassSave = el('button', { type: 'button', class: 'btn btn-primary', text: 'Lưu hiệu ứng', onclick: () => storeGlass() });
+  const glassReset = el('button', { type: 'button', class: 'btn', text: 'Đặt lại hiệu ứng', onclick: () => storeGlass(true) });
   themeCard.append(
     el('div', { class: 'card-head' }, el('h2', { text: 'Giao diện' })),
     el('p', { class: 'muted', text: 'Chọn nền sáng, nền tối hoặc theo cài đặt hệ điều hành của máy.' }),
-    themeGroup
+    themeGroup,
+    el('div', { class: 'form-grid' },
+      el('h3', { text: 'Hiệu ứng kính' }),
+      el('div', { class: 'form-grid cols-2' }, transparency.row, intensity.row),
+      field('Tăng tương phản', contrast, 'Làm nền và đường viền rõ hơn. Không ảnh hưởng bản in.'),
+      el('div', { class: 'seg' }, glassSave, glassReset))
   );
 
   // ---------------------------------------------------------------- algorithm

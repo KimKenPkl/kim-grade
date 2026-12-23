@@ -47,7 +47,7 @@ with sync_playwright() as playwright:
         expect(editor).to_be_visible()
         expect(editor.get_by_role("button", name="0101", exact=True)).to_be_visible()
         editor.get_by_text("Nhập / xuất đáp án", exact=True).click()
-        excel_input = editor.locator('input[type="file"][accept=".xlsx"]')
+        excel_input = editor.get_by_label("Chọn tệp Excel đáp án tổng hợp", exact=False)
         excel_input.set_input_files(str(sample))
         expect(
             editor.get_by_text("Đã đọc 8 mã đề (4 môn). Kiểm tra rồi bấm Lưu đáp án.", exact=True)

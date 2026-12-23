@@ -54,7 +54,11 @@ function filledSet(kind, sheet, marks) {
 /**
  * @param {'3part'|'120q'} kind
  * @param {object} marks  { sbd, code, part1:[], part2:[], part3:[] }
- * @param {{pxPerMm?:number, rotateDeg?:number, marginPx?:number, on?:boolean}} opts
+ * @param {{pxPerMm?:number, rotateDeg?:number, marginPx?:number, on?:boolean,
+ *          illum?:{factor?:number,offset?:number,gradX?:number,gradY?:number},
+ *          glare?:{cx:number,cy:number,rx:number,ry?:number,strength?:number}}} opts
+ *        illum: biến đổi sáng toàn cục + gradient theo mm từ tâm trang (mô phỏng bóng đổ/thiếu sáng);
+ *        glare: vệt chói đèn hình ellipse (toạ độ mm) trộn về trắng sau khi đã vẽ ô tô.
  * @returns {{width:number,height:number,data:Uint8ClampedArray}}
  */
 export function renderSheetImage(kind, marks = {}, opts = {}) {
@@ -160,6 +164,35 @@ export function renderSheetImage(kind, marks = {}, opts = {}) {
       const cover = clamp((half + 0.14 - Math.abs(d - ringR)) / 0.28, 0, 1);
       return cover > 0 ? { cover, value: 90 } : null;
     });
+  }
+
+  // Mô phỏng ánh sáng cho test: gradient sáng (bóng đổ/thiếu sáng) và vệt chói đèn.
+  if (opts.illum || opts.glare) {
+    const illum = opts.illum || {};
+    const glare = opts.glare || null;
+    const factor = illum.factor ?? 1;
+    const offset = illum.offset ?? 0;
+    const gradX = illum.gradX ?? 0;
+    const gradY = illum.gradY ?? 0;
+    for (let Y = 0; Y < H; Y += 1) {
+      for (let X = 0; X < W; X += 1) {
+        const [mx, my] = toMm(X + 0.5, Y + 0.5);
+        const i = (Y * W + X) * 4;
+        let v = data[i];
+        if (opts.illum) v = v * factor + offset + gradX * (mx - PAGE.w / 2) + gradY * (my - PAGE.h / 2);
+        if (glare) {
+          const ex = (mx - glare.cx) / (glare.rx || 1);
+          const ey = (my - glare.cy) / (glare.ry || glare.rx || 1);
+          const d2 = ex * ex + ey * ey;
+          if (d2 < 1) {
+            const s = (glare.strength ?? 1) * (1 - d2) * (1 - d2);
+            v = v * (1 - s) + 255 * s;
+          }
+        }
+        v = clamp(v, 0, 255);
+        data[i] = v; data[i + 1] = v; data[i + 2] = v; data[i + 3] = 255;
+      }
+    }
   }
 
   return { width: W, height: H, data };

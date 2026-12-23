@@ -283,7 +283,7 @@ export function photoWithFlags(img, flags = []) {
     n += 1;
     frame.append(
       el('span', {
-        class: `photo-mark${f.type === 'faint' ? ' is-faint' : ''}`,
+        class: `photo-mark${f.type === 'faint' || f.type === 'glare' ? ` is-${f.type}` : ''}`,
         style: { left: `${(f.x * 100).toFixed(2)}%`, top: `${(f.y * 100).toFixed(2)}%` },
         text: String(i + 1),
         'aria-hidden': 'true',
