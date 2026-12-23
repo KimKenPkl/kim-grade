@@ -38,6 +38,47 @@ export const DEFAULT_SECTIONS = Object.freeze({
     part2: Object.freeze({ count: 4, ideas: 4, points: Object.freeze([0.1, 0.25, 0.5, 1]) }),
     part3: Object.freeze({ count: 6, pointsEach: 0.5, digits: 4 }),
   }),
+  // ---------- Mẫu TNMaker ----------
+  'mc-20-5': Object.freeze({
+    part1: Object.freeze({ count: 20, pointsEach: 0.5 }),
+    part2: Object.freeze({ count: 0, ideas: 0, points: Object.freeze([]) }),
+    part3: Object.freeze({ count: 0, pointsEach: 0, digits: 0 }),
+  }),
+  'mc-40-5': Object.freeze({
+    part1: Object.freeze({ count: 40, pointsEach: 0.25 }),
+    part2: Object.freeze({ count: 0, ideas: 0, points: Object.freeze([]) }),
+    part3: Object.freeze({ count: 0, pointsEach: 0, digits: 0 }),
+  }),
+  'mc-60-5': Object.freeze({
+    part1: Object.freeze({ count: 60, pointsEach: 10 / 60 }),
+    part2: Object.freeze({ count: 0, ideas: 0, points: Object.freeze([]) }),
+    part3: Object.freeze({ count: 0, pointsEach: 0, digits: 0 }),
+  }),
+  'mc-100-5': Object.freeze({
+    part1: Object.freeze({ count: 100, pointsEach: 0.1 }),
+    part2: Object.freeze({ count: 0, ideas: 0, points: Object.freeze([]) }),
+    part3: Object.freeze({ count: 0, pointsEach: 0, digits: 0 }),
+  }),
+  'qm-2025': Object.freeze({
+    part1: Object.freeze({ count: 40, pointsEach: 0.125 }),
+    part2: Object.freeze({ count: 8, ideas: 4, points: Object.freeze([0.05, 0.1, 0.15, 0.25]) }),
+    part3: Object.freeze({ count: 6, pointsEach: 0.5, digits: 4 }),
+  }),
+  'qm-40-16-12': Object.freeze({
+    part1: Object.freeze({ count: 40, pointsEach: 0.075 }),
+    part2: Object.freeze({ count: 16, ideas: 4, points: Object.freeze([0.05, 0.1, 0.15, 0.25]) }),
+    part3: Object.freeze({ count: 12, pointsEach: 0.25, digits: 4 }),
+  }),
+  'unt-2025': Object.freeze({
+    part1: Object.freeze({ count: 40, pointsEach: 0.125 }),
+    part2: Object.freeze({ count: 8, ideas: 4, points: Object.freeze([0.05, 0.1, 0.15, 0.25]) }),
+    part3: Object.freeze({ count: 6, pointsEach: 0.5, digits: 4 }),
+  }),
+  'unt-30-8-10': Object.freeze({
+    part1: Object.freeze({ count: 30, pointsEach: 0.1 }),
+    part2: Object.freeze({ count: 8, ideas: 4, points: Object.freeze([0.05, 0.1, 0.15, 0.25]) }),
+    part3: Object.freeze({ count: 10, pointsEach: 0.5, digits: 4 }),
+  }),
 });
 
 export function cloneSections(kind) {
@@ -74,10 +115,11 @@ export function splitAccepted(expected) {
 
 /**
  * Tập chữ cái của một đáp án Phần I: "a|B" → "AB", "AB" → "AB", "" → "".
- * Chỉ giữ A–D, sắp xếp và bỏ trùng để so tập hợp không phụ thuộc thứ tự.
+ * Giữ A–E (phiếu 5 lựa chọn dùng tới E), sắp xếp và bỏ trùng để so tập hợp
+ * không phụ thuộc thứ tự.
  */
 export function parseChoices(value) {
-  const letters = String(value ?? '').toUpperCase().match(/[A-D]/g) || [];
+  const letters = String(value ?? '').toUpperCase().match(/[A-E]/g) || [];
   return [...new Set(letters)].sort().join('');
 }
 

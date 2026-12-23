@@ -44,8 +44,10 @@ export function sheetSVG(kind, opts = {}) {
   }
 
   for (const b of sheet.bubbles) {
+    // Bong bóng nhỏ (mẫu dày 40/16/12) vẽ nhỏ theo để không chồng lên nhau.
+    const r = Math.min(1.74, (b.r ?? 2) * 0.87);
     out.push(
-      `<circle cx="${b.x.toFixed(2)}" cy="${b.y.toFixed(2)}" r="1.74" fill="none" stroke="#4b4b4b" stroke-width="0.26"/>`
+      `<circle cx="${b.x.toFixed(2)}" cy="${b.y.toFixed(2)}" r="${r.toFixed(2)}" fill="none" stroke="#4b4b4b" stroke-width="0.26"/>`
     );
   }
 

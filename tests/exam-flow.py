@@ -1,6 +1,7 @@
 """Run with Playwright for Python while scripts/serve.mjs is listening on 5218."""
 
 import os
+import re
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -25,17 +26,25 @@ with sync_playwright() as playwright:
         expect(page.get_by_role("link", name="Tải app Android (.apk)")).to_be_visible()
         page.keyboard.press("Escape")
         page.get_by_role("button", name="Tạo bài mới").click()
-        form = page.get_by_role("dialog", name="Tạo bài mới")
-        expect(form.get_by_label("Loại phiếu")).to_have_value("bgd-2025")
+        picker = page.get_by_role("dialog", name="Chọn mẫu phiếu")
+        expect(picker).to_be_visible()
+        expect(picker.get_by_role("tab", name="UnT", exact=True)).to_have_attribute("aria-selected", "true")
+        bgd_card = picker.get_by_role("button", name=re.compile("^BGDĐT 2025"))
+        expect(bgd_card).to_have_attribute("aria-pressed", "true")
+        shot("templates")
+        bgd_card.click()
+        form = page.get_by_role("dialog", name="Tạo bài chấm")
+        expect(form).to_be_visible()
+        expect(form.get_by_text("Mã đề 4 số · 4 đáp án", exact=True)).to_be_visible()
         pdf = form.get_by_role("link", name="Mở PDF phiếu gốc", exact=False).get_attribute("href")
         assert page.request.get(pdf).body().startswith(b"%PDF-")
-        expect(form.get_by_role("option", name="Phiếu 3 phần — mã đề 3 số", exact=False)).to_have_count(1)
-        form.get_by_label("Tên bài").fill("Hóa lớp 12")
+        form.get_by_label("Tên bài chấm").fill("Hóa lớp 12")
         form.get_by_label("Lớp", exact=True).fill("12A1")
+        form.get_by_text("Điểm mỗi phần", exact=True).click()
         form.get_by_role("switch", name="Dùng Phần III", exact=True).uncheck()
         expect(form.get_by_role("group", name="Phần III", exact=True)).to_be_hidden()
         shot("create")
-        form.get_by_role("button", name="Tạo", exact=True).click()
+        form.get_by_role("button", name="Tạo bài chấm", exact=True).click()
         editor = page.get_by_role("dialog", name="Đáp án", exact=True)
         expect(editor).to_be_visible()
         editor.get_by_role("group", name="Phần I, câu 1", exact=True).get_by_role("button", name="B").click()

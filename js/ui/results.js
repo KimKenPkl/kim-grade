@@ -24,6 +24,7 @@ import {
   studentBySbd,
 } from '../state.js';
 import { gradeResult, totalMax, round, sectionsForCode, sectionOffsets, subjectOfCode } from '../grader.js';
+import { choicesOf } from '../layout.js';
 import { toCSV, downloadText, downloadBlob, safeName } from '../csv.js';
 import { writeXlsx } from '../xlsx.js';
 import { createAnswerForm } from './answer-form.js';
@@ -287,6 +288,7 @@ function openEditResult(exam, result, onSaved) {
       flags: result.flags || [],
       onChange: () => update(),
       base: sectionOffsets(exam, code),
+      choices: choicesOf(exam.sheetKind),
     });
     formHost.replaceChildren(form.root);
     builtCode = code;

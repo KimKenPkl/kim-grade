@@ -36,50 +36,205 @@ export const MARKERS = Object.freeze([
 ]);
 
 export const LETTERS = Object.freeze(['A', 'B', 'C', 'D']);
+export const LETTERS5 = Object.freeze(['A', 'B', 'C', 'D', 'E']);
 const DIGITS = Object.freeze(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']);
 const PART3_CHARS = Object.freeze([...DIGITS, ',']);
 const TF = Object.freeze(['Đ', 'S']);
 
+/**
+ * Metadata từng loại phiếu.
+ *  - group    : nhóm để lọc trong màn "Chọn mẫu phiếu" (TN / QM / UNT)
+ *  - codeDigits: số cột mã đề (3 hoặc 4)
+ *  - choices  : số lựa chọn Phần I (4 = A–D, 5 = A–E)
+ *  - layout   : kiểu dựng bố cục trong buildSheet
+ */
 export const SHEET_KINDS = Object.freeze({
   'bgd-2025': {
     label: 'Phiếu gốc Bộ GDĐT 2025 (mã đề 4 số)',
     short: 'BGD 2025 · 4 số',
     hint: 'CV 1239 · SBD 8 chữ số · mã đề 4 chữ số · tối đa 40 / 8 / 6 câu',
+    desc: '40 · 8 · 6',
+    name: 'BGDĐT 2025',
+    group: 'UNT',
+    codeDigits: 4,
+    choices: 4,
+    layout: 'bgd',
   },
   '3part': {
     label: 'Phiếu 3 phần — 18/4/6',
     short: '3 phần',
     hint: '18 trắc nghiệm · 4 đúng/sai · 6 trả lời ngắn',
+    desc: '18 · 4 · 6',
+    name: '3 phần 18·4·6',
+    group: 'QM',
+    codeDigits: 4,
+    choices: 4,
+    layout: 'part3',
   },
   '3part-3code': {
     label: 'Phiếu 3 phần — mã đề 3 số (18/4/6)',
     short: '3 phần · mã 3 số',
     hint: '18 trắc nghiệm · 4 đúng/sai · 6 trả lời ngắn · mã đề 3 chữ số',
+    desc: '18 · 4 · 6 · mã 3 số',
+    name: '3 phần · mã 3 số',
+    group: 'QM',
+    codeDigits: 3,
+    choices: 4,
+    layout: 'part3',
   },
   '12-4-6': {
     label: 'Phiếu 3 phần — 12/4/6',
     short: '12/4/6',
     hint: '12 trắc nghiệm · 4 đúng/sai · 6 trả lời ngắn',
+    desc: '12 · 4 · 6',
+    name: '3 phần 12·4·6',
+    group: 'QM',
+    codeDigits: 4,
+    choices: 4,
+    layout: 'part3',
   },
   '120q': {
     label: 'Phiếu 120 câu',
     short: '120 câu',
     hint: '120 câu, 4 lựa chọn A B C D',
+    desc: '120 câu · 4 đáp án',
+    name: 'Trắc nghiệm 120 câu',
+    group: 'TN',
+    codeDigits: 4,
+    choices: 4,
+    layout: '120q',
+  },
+  // ---------- Trắc nghiệm thuần, 5 lựa chọn A–E ----------
+  'mc-20-5': {
+    label: 'Trắc nghiệm 20 câu — 5 đáp án (A–E)',
+    short: 'TN 20 · 5 đáp án',
+    hint: '20 câu · 5 lựa chọn A–E · mã đề 4 số',
+    desc: '20 câu · 5 đáp án',
+    name: 'Trắc nghiệm 20 câu',
+    group: 'TN',
+    codeDigits: 4,
+    choices: 5,
+    layout: 'mc',
+    count: 20,
+  },
+  'mc-40-5': {
+    label: 'Trắc nghiệm 40 câu — 5 đáp án (A–E)',
+    short: 'TN 40 · 5 đáp án',
+    hint: '40 câu · 5 lựa chọn A–E · mã đề 4 số',
+    desc: '40 câu · 5 đáp án',
+    name: 'Trắc nghiệm 40 câu',
+    group: 'TN',
+    codeDigits: 4,
+    choices: 5,
+    layout: 'mc',
+    count: 40,
+  },
+  'mc-60-5': {
+    label: 'Trắc nghiệm 60 câu — 5 đáp án (A–E)',
+    short: 'TN 60 · 5 đáp án',
+    hint: '60 câu · 5 lựa chọn A–E · mã đề 4 số',
+    desc: '60 câu · 5 đáp án',
+    name: 'Trắc nghiệm 60 câu',
+    group: 'TN',
+    codeDigits: 4,
+    choices: 5,
+    layout: 'mc',
+    count: 60,
+  },
+  'mc-100-5': {
+    label: 'Trắc nghiệm 100 câu — 5 đáp án (A–E)',
+    short: 'TN 100 · 5 đáp án',
+    hint: '100 câu · 5 lựa chọn A–E · mã đề 4 số',
+    desc: '100 câu · 5 đáp án',
+    name: 'Trắc nghiệm 100 câu',
+    group: 'TN',
+    codeDigits: 4,
+    choices: 5,
+    layout: 'mc',
+    count: 100,
+  },
+  // ---------- Ba phần kiểu TNMaker (40/8/6, 40/16/12, 30/8/10) ----------
+  'qm-2025': {
+    label: 'QM 2025 — 40 · 8 · 6 (4 mã đề)',
+    short: 'QM 2025 · 40·8·6',
+    hint: '40 trắc nghiệm · 8 đúng/sai · 6 trả lời ngắn · mã đề 4 số',
+    desc: '40 · 8 · 6',
+    name: 'QM 2025 (4MĐ)',
+    group: 'QM',
+    codeDigits: 4,
+    choices: 4,
+    layout: 'big3',
+    parts: Object.freeze({ part1: 40, part2: 8, part3: 6 }),
+  },
+  'qm-40-16-12': {
+    label: 'QM — 40 · 16 · 12',
+    short: 'QM · 40·16·12',
+    hint: '40 trắc nghiệm · 16 đúng/sai · 12 trả lời ngắn · mã đề 4 số',
+    desc: '40 · 16 · 12',
+    name: 'QM 40-16-12',
+    group: 'QM',
+    codeDigits: 4,
+    choices: 4,
+    layout: 'big3',
+    parts: Object.freeze({ part1: 40, part2: 16, part3: 12 }),
+  },
+  'unt-2025': {
+    label: 'UnT THPT 2025 — 40 · 8 · 6',
+    short: 'UnT 2025 · 40·8·6',
+    hint: '40 trắc nghiệm · 8 đúng/sai · 6 trả lời ngắn · mã đề 4 số',
+    desc: '40 · 8 · 6',
+    name: 'UnT THPT 2025 (40-8-6)',
+    group: 'UNT',
+    codeDigits: 4,
+    choices: 4,
+    layout: 'big3',
+    parts: Object.freeze({ part1: 40, part2: 8, part3: 6 }),
+  },
+  'unt-30-8-10': {
+    label: 'UnT — 30 · 8 · 10',
+    short: 'UnT · 30·8·10',
+    hint: '30 trắc nghiệm · 8 đúng/sai · 10 trả lời ngắn · mã đề 4 số',
+    desc: '30 · 8 · 10',
+    name: 'UnT 30-8-10',
+    group: 'UNT',
+    codeDigits: 4,
+    choices: 4,
+    layout: 'big3',
+    parts: Object.freeze({ part1: 30, part2: 8, part3: 10 }),
   },
 });
+
+export const SHEET_GROUPS = Object.freeze([
+  { id: 'TN', label: 'TN' },
+  { id: 'QM', label: 'QM' },
+  { id: 'UNT', label: 'UnT' },
+]);
 
 /** Nhãn ngắn để gắn chip/pill trong danh sách. */
 export function sheetBadge(kind) {
   return SHEET_KINDS[kind]?.short ?? String(kind ?? '');
 }
 
+/** Số cột mã đề của loại phiếu (mặc định 4). */
+export function codeDigitsOf(kind) {
+  return SHEET_KINDS[kind]?.codeDigits ?? 4;
+}
+
+/** Bộ chữ cái Phần I theo loại phiếu: A–D hoặc A–E. */
+export function choicesOf(kind) {
+  return SHEET_KINDS[kind]?.choices === 5 ? LETTERS5 : LETTERS;
+}
+
 /**
- * @param {'3part'|'12-4-6'|'120q'} kind
+ * @param {keyof typeof SHEET_KINDS} kind
  * @returns {{kind:string,label:string,hint:string,markers:readonly,bubbles:Array,labels:Array}}
  */
 export function buildSheet(kind = '3part') {
   if (!Object.hasOwn(SHEET_KINDS, kind)) throw new Error('Loại phiếu không hợp lệ: ' + kind);
+  const meta = SHEET_KINDS[kind];
   if (kind === 'bgd-2025') return buildBgd2025();
+  if (meta.layout === 'mc') return buildMc(kind);
+  if (meta.layout === 'big3') return buildBig3(kind);
 
   const bubbles = [];
   const labels = [];
@@ -292,4 +447,265 @@ function buildBgd2025() {
   }
   const { label, hint } = SHEET_KINDS['bgd-2025'];
   return { kind: 'bgd-2025', label, hint, markers, bubbles, labels: [], suppressPrintColor: true };
+}
+
+/**
+ * Đầu phiếu chung cho các mẫu mới: tiêu đề, họ tên, lớp, SBD 8 chữ số, mã đề
+ * 4 chữ số (cùng vị trí với phiếu 3 phần sẵn có).
+ */
+function buildHeader(add, label, title, subtitle) {
+  label(105, 20, 'PHIẾU TRẢ LỜI TRẮC NGHIỆM', { size: 4.2, bold: true, align: 'center' });
+  label(105, 25.4, subtitle, { size: 2.5, align: 'center', alpha: 0.72 });
+  label(14, 33, 'Họ và tên: ................................................................', { size: 3.4 });
+  label(14, 39.5, 'Lớp: .......................................', { size: 3.4 });
+
+  label(168, 30, 'SỐ BÁO DANH', { size: 2.3, align: 'center', alpha: 0.8 });
+  for (let c = 0; c < 8; c += 1) {
+    for (let r = 0; r < DIGITS.length; r += 1) {
+      add('sbd', null, c, DIGITS[r], 148 + c * 6, 33 + r * 4.35);
+    }
+  }
+
+  label(80, 30, 'MÃ ĐỀ (4 SỐ)', { size: 2.3, align: 'center', alpha: 0.8 });
+  for (let c = 0; c < 4; c += 1) {
+    for (let r = 0; r < DIGITS.length; r += 1) {
+      add('code', null, c, DIGITS[r], 66 + c * 7, 33 + r * 4.35);
+    }
+  }
+  void title;
+}
+
+/**
+ * Trắc nghiệm thuần 5 lựa chọn A–E (mc-20-5, mc-40-5, mc-60-5, mc-100-5).
+ *  20 câu: 2 cột × 10 dòng — 40/60/100 câu: 4 cột.
+ */
+function buildMc(kind) {
+  const meta = SHEET_KINDS[kind];
+  const count = meta.count;
+  const bubbles = [];
+  const labels = [];
+  const add = (section, q, slot, char, x, y) =>
+    bubbles.push({ section, q, slot, char, x, y, r: BUBBLE.r });
+  const label = (x, y, text, o = {}) =>
+    labels.push({
+      x,
+      y,
+      text,
+      size: o.size ?? 3,
+      bold: !!o.bold,
+      align: o.align ?? 'left',
+      alpha: o.alpha ?? 1,
+    });
+
+  buildHeader(add, label, meta.name, `${count} câu · 5 lựa chọn A–E · mã đề 4 số`);
+
+  label(14, 78.3, `PHẦN I. TRẮC NGHIỆM — ${count} câu (5 lựa chọn A–E)`, { size: 3.1, bold: true });
+  label(14, 83.2, 'Mỗi câu chọn một đáp án A, B, C, D hoặc E. Tô kín một ô mỗi dòng.', {
+    size: 2.4,
+    alpha: 0.7,
+  });
+
+  const cols = count <= 20 ? 2 : 4;
+  const rows = count / cols;
+  const y0 = 92;
+  const dy = rows <= 10 ? 14 : rows <= 15 ? 12.4 : 7.4;
+  const pitch = cols === 2 ? 6.6 : 5.6;
+
+  for (let c = 0; c < cols; c += 1) {
+    const x = cols === 2 ? 40 + c * 92 : 14 + c * 46.5;
+    const bubX = x + (cols === 2 ? 10 : 8.5);
+    for (let k = 0; k < 5; k += 1) {
+      label(bubX + k * pitch, 88.0, LETTERS5[k], { size: 2.1, align: 'center', alpha: 0.6 });
+    }
+    for (let r = 0; r < rows; r += 1) {
+      const q = c * rows + r;
+      const y = y0 + r * dy;
+      label(x + (cols === 2 ? 6 : 5.8), y + 1, String(q + 1), { size: 2.4, align: 'right', alpha: 0.9 });
+      for (let k = 0; k < 5; k += 1) {
+        add('part1', q, 0, LETTERS5[k], bubX + k * pitch, y);
+      }
+    }
+  }
+
+  const lastY = y0 + (rows - 1) * dy;
+  label(14, Math.min(277, lastY + 13), 'Hướng dẫn: tô kín một ô mỗi câu, tẩy sạch nếu đổi đáp án. Không gấp phiếu.', {
+    size: 2.4,
+    alpha: 0.7,
+  });
+
+  return { kind, label: meta.label, hint: meta.hint, markers: MARKERS, bubbles, labels };
+}
+
+/**
+ * Ba phần kiểu TNMaker: QM 2025 (40/8/6), QM 40·16·12, UnT THPT 2025
+ * (40/8/6), UnT 30·8·10. Tất cả dùng mã đề 4 số, 4 đáp án A–D.
+ */
+function buildBig3(kind) {
+  const meta = SHEET_KINDS[kind];
+  const { part1: p1, part2: p2, part3: p3 } = meta.parts;
+  // Bản 40/16/12 dày đặc: thu nhỏ bong bóng + khoảng dòng để vẫn nằm gọn trong A4.
+  const dense = p2 > 8 || p3 > 10;
+  const bubbles = [];
+  const labels = [];
+  const add = (section, q, slot, char, x, y, r = BUBBLE.r, sampleScale = 1) => {
+    const b = { section, q, slot, char, x, y, r };
+    if (sampleScale !== 1) b.sampleScale = sampleScale;
+    bubbles.push(b);
+  };
+  const addP3 = (q, d, char, x, y) => add('part3', q, d, char, x, y, 1.5, 0.7);
+  const label = (x, y, text, o = {}) =>
+    labels.push({
+      x,
+      y,
+      text,
+      size: o.size ?? 3,
+      bold: !!o.bold,
+      align: o.align ?? 'left',
+      alpha: o.alpha ?? 1,
+    });
+
+  buildHeader(
+    add,
+    label,
+    meta.name,
+    `${p1} trắc nghiệm · ${p2} đúng/sai · ${p3} trả lời ngắn · mã đề 4 số`
+  );
+
+  // ---------- Phần I ----------
+  const hSize = dense ? 2.8 : 3.0;
+  label(14, dense ? 77.6 : 77.2, `PHẦN I. TRẮC NGHIỆM — ${p1} câu`, { size: hSize, bold: true });
+  if (!dense) {
+    label(14, 81.0, 'Mỗi câu 4 lựa chọn A–D. Tô kín một ô mỗi dòng.', { size: 2.2, alpha: 0.7 });
+  }
+  {
+    const cols = p1 === 30 ? 3 : 4;
+    const rows = p1 / cols;
+    const y0 = dense ? 84.2 : 87.0;
+    const dy = dense ? 4.6 : 5.6;
+    const pitch = dense ? 5.3 : 6.2;
+    const r = dense ? 1.6 : BUBBLE.r;
+    const scale = dense ? 0.72 : 1;
+    const firstBub = dense ? 8 : 9;
+    const colW = 182 / cols;
+    const blockW = dense ? 26 : 30;
+    const baseX = 14 + (colW - blockW) / 2;
+    for (let c = 0; c < cols; c += 1) {
+      const x = baseX + c * colW;
+      for (let k = 0; k < 4; k += 1) {
+        label(x + firstBub + k * pitch, y0 - 3.4, LETTERS[k], {
+          size: dense ? 2.0 : 2.1,
+          align: 'center',
+          alpha: 0.6,
+        });
+      }
+      for (let row = 0; row < rows; row += 1) {
+        const q = c * rows + row;
+        const y = y0 + row * dy;
+        label(x + (dense ? 5.4 : 6), y + 1, String(q + 1), {
+          size: dense ? 2.1 : 2.4,
+          align: 'right',
+          alpha: 0.9,
+        });
+        for (let k = 0; k < 4; k += 1) {
+          add('part1', q, 0, LETTERS[k], x + firstBub + k * pitch, y, r, scale);
+        }
+      }
+    }
+  }
+
+  // ---------- Phần II ----------
+  {
+    const y0 = dense ? 140.8 : 155.4;
+    const rowDy = dense ? 5.2 : 7.2;
+    const r = dense ? 1.6 : BUBBLE.r;
+    const scale = dense ? 0.72 : 1;
+    label(14, dense ? 130.6 : 143.6, `PHẦN II. ĐÚNG / SAI — ${p2} câu`, { size: hSize, bold: true });
+    label(
+      14,
+      dense ? 134.4 : 147.4,
+      'Mỗi câu 4 ý a–d (Đ = Đúng, S = Sai). Thang điểm: 1 ý 0,1 · 2 ý 0,25 · 3 ý 0,5 · 4 ý 1,0',
+      { size: dense ? 2.1 : 2.2, alpha: 0.7 }
+    );
+
+    const cols = 2;
+    const rows = Math.ceil(p2 / cols);
+    const blockPitch = dense ? 91 : 84;
+    const blockX = dense ? 27 : 28;
+    const ideaPitch = dense ? 14.5 : 15;
+    const ideaStart = dense ? 10 : 12;
+    const dxD = dense ? 4.3 : 4.5;
+    const dxS = dense ? 9.7 : 10.5;
+
+    for (let c = 0; c < cols; c += 1) {
+      const x0 = blockX + c * blockPitch;
+      for (let i = 0; i < 4; i += 1) {
+        label(x0 + ideaStart + i * ideaPitch + dxD, dense ? 137.8 : 151.6, `${String.fromCharCode(97 + i)})`, {
+          size: dense ? 1.9 : 2.1,
+          align: 'center',
+          alpha: 0.65,
+        });
+      }
+      for (let row = 0; row < rows; row += 1) {
+        const q = c * rows + row;
+        if (q >= p2) break;
+        const y = y0 + row * rowDy;
+        label(x0, y + 0.9, `Câu ${p1 + 1 + q}`, { size: dense ? 2.1 : 2.3 });
+        for (let i = 0; i < 4; i += 1) {
+          const ix = x0 + ideaStart + i * ideaPitch;
+          add('part2', q, i, TF[0], ix + dxD, y, r, scale);
+          add('part2', q, i, TF[1], ix + dxS, y, r, scale);
+        }
+      }
+    }
+  }
+
+  // ---------- Phần III ----------
+  {
+    const perRow = 6;
+    const pitch = 29.8;
+    const groups = Math.ceil(p3 / perRow);
+    const twoGroups = groups > 1;
+    const startY = dense ? 183.8 : 186.0;
+
+    label(14, startY, `PHẦN III. TRẢ LỜI NGẮN — ${p3} câu`, { size: hSize, bold: true });
+    label(14, startY + (dense ? 3.6 : 3.6), 'Ghi kết quả vào 4 cột; dùng hàng "," cho dấu thập phân.', {
+      size: dense ? 2.0 : 2.2,
+      alpha: 0.7,
+    });
+
+    const gdy = dense ? 3.8 : twoGroups ? 3.7 : 4.15;
+    let gy0 = startY + (dense ? 8.7 : 9.7);
+    const labelGap = dense ? 4.2 : 4.7;
+
+    for (let g = 0; g < groups; g += 1) {
+      const first = g * perRow;
+      const count = Math.min(perRow, p3 - first);
+      const baseX = 22 + ((perRow - count) * pitch) / 2;
+      if (g > 0) gy0 += 10 * gdy + labelGap + 2.3;
+      for (let i = 0; i < count; i += 1) {
+        const q = first + i;
+        const bx = baseX + i * pitch;
+        label(bx + 9.3, gy0 - 2.3, `Câu ${p1 + p2 + 1 + q}`, {
+          size: dense ? 1.9 : 2.2,
+          align: 'center',
+          alpha: 0.85,
+        });
+        for (let d = 0; d < 4; d += 1) {
+          const x = bx + d * 6.2;
+          for (let r = 0; r < PART3_CHARS.length; r += 1) {
+            addP3(q, d, PART3_CHARS[r], x, gy0 + r * gdy);
+          }
+        }
+      }
+    }
+
+    if (!twoGroups) {
+      label(14, 254, 'Hướng dẫn: tô kín một ô mỗi hàng, tẩy sạch nếu đổi đáp án. Không gấp phiếu.', {
+        size: 2.4,
+        alpha: 0.7,
+      });
+    }
+  }
+
+  return { kind, label: meta.label, hint: meta.hint, markers: MARKERS, bubbles, labels };
 }

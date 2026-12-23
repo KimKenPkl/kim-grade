@@ -9,7 +9,23 @@
       content="Chấm phiếu trắc nghiệm không cần đăng nhập: in phiếu A4, chụp ảnh, tự đọc bong bóng bằng JavaScript, lưu kết quả trong máy và xuất CSV/ZIP. Không máy chủ, không theo dõi."
     />
     <meta name="theme-color" content="#f04e23" />
-    <meta name="color-scheme" content="light" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      /* Áp giao diện sớm trước khi vẽ để không nháy nền sáng khi đang ở chế độ tối. */
+      (function () {
+        try {
+          var t = localStorage.getItem('kim-grade-theme') || 'auto';
+          var dark = t === 'dark' || (t !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          var root = document.documentElement;
+          root.dataset.theme = dark ? 'dark' : 'light';
+          root.style.colorScheme = dark ? 'dark' : 'light';
+          if (dark) {
+            var meta = document.querySelector('meta[name="theme-color"]');
+            if (meta) meta.setAttribute('content', '#121214');
+          }
+        } catch (err) {}
+      })();
+    </script>
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
     <link rel="icon" href="./icons/favicon-48.png" sizes="48x48" />

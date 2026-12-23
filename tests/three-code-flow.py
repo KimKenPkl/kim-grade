@@ -1,4 +1,6 @@
 """Tạo bài mã 3 số, từ chối mã 4 số, lưu và mở lại mã có số 0 đầu."""
+import re
+
 from playwright.sync_api import expect, sync_playwright
 
 with sync_playwright() as playwright:
@@ -12,10 +14,16 @@ with sync_playwright() as playwright:
         assert box["width"] >= (330 if width == 390 else 700), box
         assert box["x"] + box["width"] <= width + 1, box
         page.get_by_role("button", name="Tạo bài mới").click()
-        create = page.get_by_role("dialog", name="Tạo bài mới")
-        create.get_by_label("Tên bài").fill("Mã 007")
-        create.get_by_label("Loại phiếu").select_option("3part-3code")
-        create.get_by_role("button", name="Tạo", exact=True).click()
+        picker = page.get_by_role("dialog", name="Chọn mẫu phiếu")
+        expect(picker).to_be_visible()
+        picker.get_by_role("tab", name="QM", exact=True).click()
+        picker.get_by_role("button", name="4 số", exact=True).click()
+        picker.get_by_role("button", name="3 số", exact=True).click()
+        picker.get_by_role("button", name=re.compile("^3 phần · mã 3 số")).click()
+        create = page.get_by_role("dialog", name="Tạo bài chấm")
+        expect(create.get_by_text("Mã đề 3 số · 4 đáp án", exact=True)).to_be_visible()
+        create.get_by_label("Tên bài chấm").fill("Mã 007")
+        create.get_by_role("button", name="Tạo bài chấm", exact=True).click()
         editor = page.get_by_role("dialog", name="Đáp án", exact=True)
         editor.get_by_role("button", name="Sửa mã đề").click()
         codes = editor.get_by_label("Các mã đề")

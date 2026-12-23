@@ -1,9 +1,9 @@
 import { el, icon, confirmDialog, toast, field, fmtNum, fmtDateTime } from './common.js';
-import { state, saveSettings, clearAllData } from '../state.js';
+import { state, saveSettings, clearAllData, applyTheme, DEFAULT_SETTINGS } from '../state.js';
 import { downloadBackup, importBackup } from '../backup.js';
 import { STORES, dbAll } from '../store.js';
 
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const REPO = 'https://github.com/KimKenPkl/kim-grade';
 
 function mb(bytes) {
@@ -124,6 +124,106 @@ export function renderBackup(root, ctx) {
     }))
   );
 
+  // ---------------------------------------------------------------- theme
+  const themeCard = el('section', { class: 'card' });
+  const themeGroup = el('div', { class: 'seg seg-group', role: 'group', 'aria-label': 'Giao diện' });
+  const themeOptions = [
+    ['light', 'Sáng', 'sun'],
+    ['dark', 'Tối', 'moon'],
+    ['auto', 'Theo điện thoại', 'monitor'],
+  ];
+  let themeNow = state.settings.theme || 'auto';
+  const paintTheme = () => {
+    themeGroup.querySelectorAll('button').forEach((btn) => {
+      const on = btn.dataset.theme === themeNow;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-pressed', String(on));
+    });
+  };
+  themeOptions.forEach(([value, label, iconName]) => {
+    themeGroup.append(el('button', {
+      type: 'button',
+      class: 'seg-btn',
+      dataset: { theme: value },
+      'aria-pressed': String(value === themeNow),
+      html: icon(iconName, 16) + `<span>${label}</span>`,
+      onclick: async () => {
+        themeNow = value;
+        paintTheme();
+        applyTheme(value);
+        await saveSettings({ theme: value });
+        toast(`Giao diện: ${label}`, 'ok');
+      },
+    }));
+  });
+  paintTheme();
+  themeCard.append(
+    el('div', { class: 'card-head' }, el('h2', { text: 'Giao diện' })),
+    el('p', { class: 'muted', text: 'Chọn nền sáng, nền tối hoặc theo cài đặt hệ điều hành của máy.' }),
+    themeGroup
+  );
+
+  // ---------------------------------------------------------------- algorithm
+  const algoCard = el('section', { class: 'card' });
+  const maxWidthInput = el('input', { type: 'number', min: 700, max: 1600, step: 50, value: state.settings.scanMaxWidth ?? DEFAULT_SETTINGS.scanMaxWidth });
+  const fillInput = el('input', { type: 'number', min: 28, max: 60, step: 1, value: state.settings.fillThreshold ?? DEFAULT_SETTINGS.fillThreshold });
+  const faintInput = el('input', { type: 'number', min: 12, max: 40, step: 1, value: state.settings.faintThreshold ?? DEFAULT_SETTINGS.faintThreshold });
+  const clampNum = (input, min, max, fallback) => {
+    const n = Math.round(Number(input.value));
+    return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
+  };
+  const cropInput = el('input', { type: 'checkbox', checked: state.settings.autoCrop !== false });
+  const algoForm = el('div', { class: 'form-grid cols-3' });
+  algoForm.append(
+    field('Độ nét ảnh (px)', maxWidthInput, 'Chiều rộng tối đa khi thu nhỏ ảnh quét (700–1600). Càng lớn càng nét nhưng chậm hơn.'),
+    field('Ngưỡng nhận dạng ô tô (%)', fillInput, 'Độ đậm tối thiểu để tính là ô đã tô (28–60).'),
+    field('Ngưỡng ô tô nhạt (%)', faintInput, 'Dưới ngưỡng này ô coi như trống (12–40).'),
+    field('Tự cắt 4 góc phiếu', cropInput, 'Tìm mép tờ phiếu và làm thẳng như máy scan, bỏ phần mặt bàn thừa. Tắt nếu ảnh đã cắt sát phiếu.')
+  );
+  algoCard.append(
+    el('div', { class: 'card-head' }, el('h2', { text: 'Cài đặt thuật toán' }), el('span', { class: 'pill', text: 'OMR' })),
+    el('p', { class: 'muted', text: 'Tinh chỉnh cách đọc ô tô khi phiếu chụp thiếu sáng, mờ hoặc tô nhạt. Mặc định phù hợp với hầu hết trường hợp.' }),
+    algoForm,
+    el('div', { class: 'btn-row' },
+      el('button', {
+        type: 'button',
+        class: 'btn btn-primary',
+        html: icon('check', 17) + '<span>Lưu thuật toán</span>',
+        onclick: async () => {
+          const scanMaxWidth = clampNum(maxWidthInput, 700, 1600, DEFAULT_SETTINGS.scanMaxWidth);
+          const fillThreshold = clampNum(fillInput, 28, 60, DEFAULT_SETTINGS.fillThreshold);
+          const faintThreshold = clampNum(faintInput, 12, 40, DEFAULT_SETTINGS.faintThreshold);
+          if (faintThreshold >= fillThreshold) {
+            toast('Ngưỡng ô tô nhạt phải nhỏ hơn ngưỡng nhận dạng ô tô', 'warn', 5000);
+            return;
+          }
+          maxWidthInput.value = scanMaxWidth;
+          fillInput.value = fillThreshold;
+          faintInput.value = faintThreshold;
+          await saveSettings({ scanMaxWidth, fillThreshold, faintThreshold, autoCrop: cropInput.checked });
+          toast('Đã lưu cài đặt thuật toán', 'ok');
+        },
+      }),
+      el('button', {
+        type: 'button',
+        class: 'btn',
+        text: 'Đặt lại mặc định',
+        onclick: async () => {
+          maxWidthInput.value = DEFAULT_SETTINGS.scanMaxWidth;
+          fillInput.value = DEFAULT_SETTINGS.fillThreshold;
+          faintInput.value = DEFAULT_SETTINGS.faintThreshold;
+          cropInput.checked = DEFAULT_SETTINGS.autoCrop !== false;
+          await saveSettings({
+            scanMaxWidth: DEFAULT_SETTINGS.scanMaxWidth,
+            fillThreshold: DEFAULT_SETTINGS.fillThreshold,
+            faintThreshold: DEFAULT_SETTINGS.faintThreshold,
+            autoCrop: DEFAULT_SETTINGS.autoCrop !== false,
+          });
+          toast('Đã đặt lại mặc định', 'ok');
+        },
+      }))
+  );
+
   // ---------------------------------------------------------------- storage
   const storageCard = el('section', { class: 'card' });
   const storageText = el('p', { class: 'muted', text: 'Đang kiểm tra dung lượng…' });
@@ -196,6 +296,6 @@ export function renderBackup(root, ctx) {
     el('p', { class: 'muted small', text: 'Phiếu in và bộ đọc dùng chung một mô tả layout milimét, nên không có chuyện “bản in khác bản đọc”.' })
   );
 
-  root.append(head, exportCard, importCard, settingsCard, storageCard, dangerCard, aboutCard);
+  root.append(head, exportCard, importCard, settingsCard, themeCard, algoCard, storageCard, dangerCard, aboutCard);
   root.append(fileInput);
 }

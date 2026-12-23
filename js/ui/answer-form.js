@@ -9,7 +9,7 @@ import { answerMatches, choiceMatches, parseChoices, splitAccepted } from '../gr
 
 const TF = ['Đ', 'S'];
 
-export function createAnswerForm({ sections, answers = {}, key = null, flags = [], onChange = null, showKey = false, base = null }) {
+export function createAnswerForm({ sections, answers = {}, key = null, flags = [], onChange = null, showKey = false, base = null, choices = LETTERS }) {
   const off2 = base?.part2 ?? sections.part1.count;
   const off3 = base?.part3 ?? sections.part1.count + sections.part2.count;
   const no2 = (q) => off2 + q + 1;
@@ -104,7 +104,7 @@ export function createAnswerForm({ sections, answers = {}, key = null, flags = [
         row.append(el('span', { class: 'af-q', text: String(q + 1) }));
 
         const opts = el('div', { class: 'af-opts' });
-        LETTERS.forEach((ch) => {
+        choices.forEach((ch) => {
           const on = parseChoices(model.part1[q]).includes(ch);
           opts.append(
             el('button', {

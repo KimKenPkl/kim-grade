@@ -12,14 +12,14 @@ export function normalizePart1Key(value) {
   const text = cell(value).toUpperCase();
   if (!text) return '';
   if (text === '*') return '*';
-  const letters = [...new Set(text.match(/[A-D]/g) || [])].sort();
+  const letters = [...new Set(text.match(/[A-E]/g) || [])].sort();
   return letters.join('|');
 }
 
-/** Đáp án Phần I hợp lệ: chuỗi chữ A–D có thể ngăn bởi "|", hoặc "*". */
+/** Đáp án Phần I hợp lệ: chuỗi chữ A–E có thể ngăn bởi "|", hoặc "*". */
 export function isValidPart1Key(value) {
   const text = cell(value).toUpperCase();
-  return text === '*' || /^[A-D]+(?:\|[A-D]+)*$/.test(text);
+  return text === '*' || /^[A-E]+(?:\|[A-E]+)*$/.test(text);
 }
 
 /** Chuẩn hoá đáp án Phần III: giữ nguyên số, "*" = cho điểm cả câu (sai đề). */
@@ -72,7 +72,7 @@ export function importAnswerKeys(sheets, sections) {
       const bad = part.findIndex((v) => !test(v));
       if (bad >= 0) {
         const hint = i === 0
-          ? ' (Phần I nhận A–D, nhiều đáp án "A|B" hoặc "*" cho câu sai đề)'
+          ? ' (Phần I nhận A–E, nhiều đáp án "A|B" hoặc "*" cho câu sai đề)'
           : i === 2
             ? ' (Phần III nhận số, nhiều giá trị "1,5|1.50" hoặc "*" cho điểm cả câu)'
             : '';
@@ -173,8 +173,8 @@ export function importCentralKeys(sheets) {
     for (let q = p1s; q <= p1e; q += 1) {
       const v = val(q).toUpperCase();
       if (!v) continue;
-      if (!/^[A-D](?:\|[A-D])*$/.test(v)) {
-        throw new Error(`Mã ${code}, câu ${q}: đáp án “${v}” không hợp lệ (chỉ nhận A–D).`);
+      if (!/^[A-E](?:\|[A-E])*$/.test(v)) {
+        throw new Error(`Mã ${code}, câu ${q}: đáp án “${v}” không hợp lệ (chỉ nhận A–E).`);
       }
       part1[q - 1] = v;
     }

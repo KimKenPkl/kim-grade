@@ -1,22 +1,33 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { buildSheet, PAGE, MARKERS } from '../js/layout.js';
+import {
+  buildSheet,
+  choicesOf,
+  codeDigitsOf,
+  PAGE,
+  MARKERS,
+  SHEET_GROUPS,
+  SHEET_KINDS,
+} from '../js/layout.js';
 import {
   answerMatches,
   choiceMatches,
   cloneSections,
   gradeResult,
+  parseChoices,
   sectionOffsets,
   sectionsForCode,
   subjectOfCode,
   summarize,
   totalMax,
 } from '../js/grader.js';
+import { DEFAULT_SETTINGS, resolveTheme } from '../js/state.js';
 import { writeXlsx, readXlsx } from '../js/xlsx.js';
 import { parseStudentTable, STUDENT_TEMPLATE_ROWS } from '../js/student-import.js';
 import { zipStore, unzipStore, crc32 } from '../js/zip.js';
 import { renderSheetImage } from '../js/raster.js';
-import { decodeSheet, detectMarkers } from '../js/omr.js';
+import { decodeSheet, detectMarkers, mapPoint, solveHomography } from '../js/omr.js';
+import { detectPaperQuad, warpQuad } from '../js/docscan.js';
 import {
   DEVICE_PROFILES,
   SCAN_MIN_WIDTH,
@@ -679,6 +690,108 @@ test('PWA: manifest, service worker và phiên bản đồng bộ', () => {
   }
 });
 
+test('Mẫu phiếu TN/QM/UnT: nhóm, mã đề 3/4 số, 4/5 đáp án, thang điểm 10', () => {
+  const groupIds = SHEET_GROUPS.map((g) => g.id);
+  assert.deepEqual(groupIds, ['TN', 'QM', 'UNT']);
+  assert.equal(SHEET_KINDS['bgd-2025'].name, 'BGDĐT 2025');
+  assert.equal(SHEET_KINDS['bgd-2025'].group, 'UNT');
+  for (const [kind, meta] of Object.entries(SHEET_KINDS)) {
+    assert.ok(groupIds.includes(meta.group), `${kind} thiếu nhóm`);
+    assert.ok(meta.name && meta.desc, `${kind} thiếu tên/mô tả cho thẻ mẫu`);
+    const max = totalMax({ sections: cloneSections(kind) });
+    assert.ok(Math.abs(max - 10) < 1e-9, `${kind} thang điểm ${max}`);
+  }
+  assert.equal(codeDigitsOf('3part-3code'), 3);
+  for (const kind of Object.keys(SHEET_KINDS).filter((k) => k !== '3part-3code')) {
+    assert.equal(codeDigitsOf(kind), 4, kind);
+  }
+  assert.deepEqual([...choicesOf('mc-20-5')], ['A', 'B', 'C', 'D', 'E']);
+  assert.deepEqual([...choicesOf('mc-100-5')], ['A', 'B', 'C', 'D', 'E']);
+  assert.deepEqual([...choicesOf('qm-2025')], ['A', 'B', 'C', 'D']);
+  assert.deepEqual([...choicesOf('unt-2025')], ['A', 'B', 'C', 'D']);
+});
+
+test('Phiếu TN 5 đáp án (mc-20-5): 5 bong bóng mỗi câu, mã đề 4 số, đọc được E', () => {
+  const sheet = buildSheet('mc-20-5');
+  const count = (section) => sheet.bubbles.filter((b) => b.section === section).length;
+  assert.equal(count('sbd'), 80);
+  assert.equal(count('code'), 40);
+  assert.equal(count('part1'), 20 * 5);
+  assert.equal(count('part2'), 0);
+  assert.equal(count('part3'), 0);
+  for (const b of sheet.bubbles) {
+    assert.ok(b.x - b.r > 4 && b.x + b.r < PAGE.w - 4, `bong bóng ngoài trang x=${b.x}`);
+    assert.ok(b.y - b.r > 4 && b.y + b.r < PAGE.h - 4, `bong bóng ngoài trang y=${b.y}`);
+  }
+  assert.deepEqual(
+    [...new Set(sheet.bubbles.filter((b) => b.section === 'part1').map((b) => b.char))].sort(),
+    ['A', 'B', 'C', 'D', 'E'],
+  );
+  const image = renderSheetImage('mc-20-5', {
+    sbd: '00001002',
+    code: '0421',
+    part1: ['E', 'A', 'BCDE', 'D'],
+  }, { rotateDeg: 1 });
+  const result = decodeSheet(image, sheet);
+  assert.equal(result.sbd, '00001002');
+  assert.equal(result.code, '0421');
+  assert.deepEqual(result.answers.part1.slice(0, 4), ['E', 'A', 'BCDE', 'D']);
+});
+
+test('Phiếu QM/UnT kiểu TNMaker: đủ bong bóng 3 phần, mã đề 4 số, đọc lại đúng', () => {
+  for (const [kind, sizes] of [
+    ['qm-2025', [40, 8, 6]],
+    ['qm-40-16-12', [40, 16, 12]],
+    ['unt-2025', [40, 8, 6]],
+    ['unt-30-8-10', [30, 8, 10]],
+  ]) {
+    const sheet = buildSheet(kind);
+    const count = (section) => sheet.bubbles.filter((b) => b.section === section).length;
+    assert.equal(count('sbd'), 80, kind);
+    assert.equal(count('code'), 40, kind);
+    assert.equal(count('part1'), sizes[0] * 4, kind);
+    assert.equal(count('part2'), sizes[1] * 4 * 2, kind);
+    assert.equal(count('part3'), sizes[2] * 4 * 11, kind);
+    for (const b of sheet.bubbles) {
+      assert.ok(b.x - b.r > 4 && b.x + b.r < PAGE.w - 4, `${kind} bong bóng ngoài trang x=${b.x}`);
+      assert.ok(b.y - b.r > 4 && b.y + b.r < PAGE.h - 4, `${kind} bong bóng ngoài trang y=${b.y}`);
+    }
+  }
+  const kind = 'unt-30-8-10';
+  const image = renderSheetImage(kind, {
+    sbd: '00001003',
+    code: '0103',
+    part1: ['A', 'B', 'C', 'D'],
+    part2: ['ĐSĐS', 'SĐ'],
+    part3: ['1,5', '25', '2'],
+  }, { rotateDeg: 1 });
+  const result = decodeSheet(image, buildSheet(kind));
+  assert.equal(result.code, '0103');
+  assert.equal(result.sbd, '00001003');
+  assert.deepEqual(result.answers.part1.slice(0, 4), ['A', 'B', 'C', 'D']);
+  assert.deepEqual(result.answers.part2.slice(0, 2).map((row) => row.join('')), ['ĐSĐS', 'SĐ']);
+  assert.deepEqual(result.answers.part3.slice(0, 3), ['1,5', '25', '2']);
+});
+
+test('parseChoices nhận E cho phiếu 5 đáp án', () => {
+  assert.equal(parseChoices('e'), 'E');
+  assert.equal(parseChoices('EAeb'), 'ABE');
+  assert.equal(parseChoices('A|E'), 'AE');
+  assert.equal(parseChoices('Z'), '');
+});
+
+test('Giao diện: theme auto theo hệ điều hành, mặc định và cài đặt thuật toán', () => {
+  assert.equal(resolveTheme('dark', false), 'dark');
+  assert.equal(resolveTheme('light', true), 'light');
+  assert.equal(resolveTheme('auto', true), 'dark');
+  assert.equal(resolveTheme('auto', false), 'light');
+  assert.equal(resolveTheme('khác', true), 'dark');
+  assert.equal(DEFAULT_SETTINGS.theme, 'auto');
+  assert.equal(DEFAULT_SETTINGS.scanMaxWidth, 1100);
+  assert.equal(DEFAULT_SETTINGS.fillThreshold, 42);
+  assert.equal(DEFAULT_SETTINGS.faintThreshold, 24);
+});
+
 // ---------------------------------------------------------------- summary
 
 test('QR đáp án và bài làm giữ số 0 đầu, tiếng Việt và nhiều lựa chọn', () => {
@@ -727,7 +840,9 @@ test('QR đáp án TNMaker (type 6) đọc được nhiều mã đề, Phần I�
   assert.deepEqual(parseQr('{"success":true,"type":6,"105":"AB#ĐS_SĐĐĐ"}').keys['105'],
     { part1: ['A', 'B'], part2: ['ĐS', 'SĐĐĐ'], part3: [] });
   assert.throws(() => parseQr('{"success":true,"type":5,"101":"AB"}'));
-  assert.throws(() => parseQr('{"success":true,"type":6,"101":"EBCD"}'), /chỉ chấm A–D/);
+  // Phiếu 5 đáp án (A–E) dùng chung với key-import, nên E hợp lệ; chữ ngoài A–E mới bị từ chối.
+  assert.deepEqual(parseQr('{"success":true,"type":6,"101":"EBCD"}').keys['101'].part1, ['E', 'B', 'C', 'D']);
+  assert.throws(() => parseQr('{"success":true,"type":6,"101":"FBCD"}'));
   assert.throws(() => parseQr('{"success":true,"type":6,"101":"AB#XD"}'));
   assert.throws(() => parseQr('{"success":true,"type":6,"101":"AB#Đ?S?#1"}'), /tối đa 4 ý/);
   assert.throws(() => parseQr('{"success":true,"type":6,"101":"AB#ĐSĐSĐS"}'), /tối đa 4 ý/);
@@ -1346,6 +1461,68 @@ await testAsync('Muse: timeout, hủy chủ động và kiểm tra kết nối n
   assert.equal(seen.body.messages.at(-1).content, 'Trả lời đúng một từ: OK');
   assert.equal(seen.body.stream, false);
   assert.ok(!('Authorization' in seen.init.headers));
+});
+
+
+test('Docscan: nhận diện 4 góc tờ phiếu trên mặt bàn và làm thẳng để đọc được', () => {
+  const exam = makeExam();
+  const keys = exam.keys[101];
+  const marks = {
+    sbd: '00123456',
+    code: '101',
+    part1: keys.part1,
+    part2: keys.part2,
+    part3: keys.part3,
+  };
+  const sheetImg = renderSheetImage('3part', marks, { pxPerMm: 2.4 });
+  // Ảnh chụp: tờ phiếu nằm nghiêng trên mặt bàn tối.
+  const W = 900;
+  const H = 1100;
+  const bg = [108, 102, 94];
+  const quad = [
+    { x: 150, y: 90 },
+    { x: 770, y: 140 },
+    { x: 800, y: 1010 },
+    { x: 110, y: 960 },
+  ];
+  const photo = new Uint8ClampedArray(W * H * 4);
+  for (let i = 0; i < W * H; i += 1) {
+    photo[i * 4] = bg[0];
+    photo[i * 4 + 1] = bg[1];
+    photo[i * 4 + 2] = bg[2];
+    photo[i * 4 + 3] = 255;
+  }
+  const sw = sheetImg.width;
+  const sh = sheetImg.height;
+  const inv = solveHomography(
+    quad.map((p) => [p.x, p.y]),
+    [[0, 0], [sw, 0], [sw, sh], [0, sh]]
+  );
+  for (let y = 0; y < H; y += 1) {
+    for (let x = 0; x < W; x += 1) {
+      const p = mapPoint(inv, x, y);
+      if (p.x < 0 || p.y < 0 || p.x >= sw - 1 || p.y >= sh - 1) continue;
+      const si = (Math.round(p.y) * sw + Math.round(p.x)) * 4;
+      const di = (y * W + x) * 4;
+      photo[di] = sheetImg.data[si];
+      photo[di + 1] = sheetImg.data[si + 1];
+      photo[di + 2] = sheetImg.data[si + 2];
+    }
+  }
+  const imageData = { width: W, height: H, data: photo };
+  const found = detectPaperQuad(imageData);
+  assert.ok(found, 'phải tìm thấy 4 góc tờ phiếu');
+  for (let i = 0; i < 4; i += 1) {
+    const d = Math.hypot(found[i].x - quad[i].x, found[i].y - quad[i].y);
+    assert.ok(d < 24, `góc ${i} lệch ${d.toFixed(1)} px`);
+  }
+  const flat = warpQuad(imageData, found, { maxWidth: 1100 });
+  const r = decodeSheet(flat, buildSheet('3part'), { maxWidth: 1600 });
+  assert.equal(r.code, '101');
+  assert.equal(r.sbd, '00123456');
+  assert.deepEqual(r.answers.part1, keys.part1);
+  assert.deepEqual(r.answers.part2.map((x) => x.join('')), keys.part2);
+  assert.equal(detectPaperQuad({ width: 4, height: 4, data: new Uint8ClampedArray(64).fill(255) }), null);
 });
 
 console.log(`\n${passed} test đạt, ${failures.length} lỗi`);

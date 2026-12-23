@@ -2,7 +2,9 @@ import { el, field, openModal, closeModal, toast } from './common.js';
 import { BGD_2025_PDF, BGD_2025_PREVIEW, SHEET_KINDS } from '../layout.js';
 import { sheetSVG, printSheets } from '../render-svg.js';
 
-const ORDER = ['bgd-2025', '3part-3code', '3part', '12-4-6', '120q'];
+// Thư viện in theo đúng thứ tự khai báo trong SHEET_KINDS (bgd-2025 đầu tiên),
+// thêm các mẫu mới mà không phải sửa danh sách ở đây.
+const ORDER = Object.keys(SHEET_KINDS);
 
 export function openSheetCustomizer(exam) {
   const title = el('input', { value: exam.name || '', maxlength: 75 });

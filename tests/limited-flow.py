@@ -4,6 +4,7 @@ Chạy khi scripts/serve.mjs đang nghe cổng 5218.
 """
 
 import os
+import re
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -26,18 +27,21 @@ with sync_playwright() as playwright:
         page.goto("http://localhost:5218/#/exams")
         expect(page.get_by_role("heading", name="Kiểm tra", exact=True)).to_be_visible()
         page.get_by_role("button", name="Tạo bài mới", exact=True).click()
-        form = page.get_by_role("dialog", name="Tạo bài mới")
+        picker = page.get_by_role("dialog", name="Chọn mẫu phiếu")
+        expect(picker).to_be_visible()
+        picker.get_by_role("button", name=re.compile("^BGDĐT 2025")).click()
+        form = page.get_by_role("dialog", name="Tạo bài chấm")
         expect(form).to_be_visible()
-        form.get_by_label("Tên bài").fill("Hóa 12 tập trung")
+        form.get_by_label("Tên bài chấm").fill("Hóa 12 tập trung")
         form.get_by_role("switch", name="Chấm tập trung (Limited)", exact=True).check()
-        expect(form.get_by_label("Loại phiếu")).to_be_disabled()
-        expect(form.get_by_label("Loại phiếu")).to_have_value("bgd-2025")
+        expect(form.get_by_role("button", name="Đổi", exact=True)).to_be_disabled()
+        expect(form.get_by_text("Mã đề 4 số · 4 đáp án", exact=True)).to_be_visible()
         expect(form.get_by_role("group", name="Phần I", exact=True)).to_be_visible()
         expect(form.get_by_role("group", name="Phần II", exact=True)).to_be_visible()
         expect(form.get_by_role("group", name="Phần III", exact=True)).to_be_visible()
         form.get_by_label("Lớp", exact=True).fill("12A1")
         shot("limited-create")
-        form.get_by_role("button", name="Tạo", exact=True).click()
+        form.get_by_role("button", name="Tạo bài chấm", exact=True).click()
 
         editor = page.get_by_role("dialog", name="Đáp án", exact=True)
         expect(editor).to_be_visible()

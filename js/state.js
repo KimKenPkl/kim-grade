@@ -12,7 +12,55 @@ export const DEFAULT_SETTINGS = Object.freeze({
   teacher: '',
   school: '',
   defaultCopies: 40,
+  theme: 'auto',
+  scanMaxWidth: 1100,
+  fillThreshold: 42,
+  faintThreshold: 24,
+  autoCrop: true,
 });
+
+const THEME_KEY = 'kim-grade-theme';
+export const THEMES = Object.freeze(['light', 'dark', 'auto']);
+
+/** Quyết định giao diện thực dùng: 'auto' theo cài đặt hệ điều hành. */
+export function resolveTheme(theme, prefersDark = false) {
+  if (theme === 'dark' || theme === 'light') return theme;
+  return prefersDark ? 'dark' : 'light';
+}
+
+/**
+ * Áp giao diện lên tài liệu và ghi nhớ vào localStorage (để script đầu trang
+ * trong index.html đọc được trước khi CSS tải xong). An toàn khi chạy trong Node.
+ */
+export function applyTheme(theme = 'auto') {
+  const value = THEMES.includes(theme) ? theme : 'auto';
+  const prefersDark =
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-color-scheme: dark)').matches
+      : false;
+  const resolved = resolveTheme(value, prefersDark);
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(THEME_KEY, value);
+  } catch {
+    /* chế độ riêng tư chặn localStorage — vẫn đổi giao diện bình thường */
+  }
+  if (typeof document === 'undefined') return resolved;
+  const root = document.documentElement;
+  root.dataset.theme = resolved;
+  root.style.colorScheme = resolved;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', resolved === 'dark' ? '#121214' : '#f04e23');
+  return resolved;
+}
+
+if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+  const scheme = window.matchMedia('(prefers-color-scheme: dark)');
+  const onChange = () => {
+    if ((state.settings.theme || 'auto') === 'auto') applyTheme('auto');
+  };
+  if (typeof scheme.addEventListener === 'function') scheme.addEventListener('change', onChange);
+  else if (typeof scheme.addListener === 'function') scheme.addListener(onChange);
+}
 
 export const state = {
   ready: false,
@@ -53,6 +101,7 @@ export async function initState() {
   state.students = students.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'vi'));
   state.results = results.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
   state.settings = { ...DEFAULT_SETTINGS, ...(settingsRec?.value || {}) };
+  applyTheme(state.settings.theme);
   state.activeExamId = activeRec?.value || state.exams[0]?.id || null;
   state.ready = true;
   notify();
@@ -245,6 +294,7 @@ export async function importStudents(rows) {
 
 export async function saveSettings(patch) {
   state.settings = { ...state.settings, ...patch };
+  applyTheme(state.settings.theme);
   await dbPut(STORES.meta, { key: 'settings', value: state.settings });
   notify();
   return state.settings;
@@ -290,6 +340,7 @@ export async function clearAllData() {
   state.results = [];
   state.activeExamId = null;
   state.settings = { ...DEFAULT_SETTINGS };
+  applyTheme(state.settings.theme);
   notify();
 }
 
@@ -317,6 +368,7 @@ export async function replaceAllData({ exams = [], students = [], results = [], 
   state.students = students.slice().sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'vi'));
   state.results = results.slice().sort((a, b) => String(b.sbd || '').localeCompare(String(a.sbd || ''), 'vi'));
   state.settings = { ...DEFAULT_SETTINGS, ...(settings || {}) };
+  applyTheme(state.settings.theme);
   state.activeExamId = state.exams[0]?.id || null;
   await dbPut(STORES.meta, { key: 'activeExamId', value: state.activeExamId });
   notify();

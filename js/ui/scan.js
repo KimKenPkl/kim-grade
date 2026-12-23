@@ -1,7 +1,8 @@
 import { el, icon, openModal, closeModal, confirmDialog, toast, emptyState, fmtNum, photoWithFlags } from './common.js';
-import { state, examById, studentBySbd, upsertResult, savePhoto, removePhoto, setActiveExam, uid } from '../state.js';
-import { buildSheet, sheetBadge } from '../layout.js';
+import { state, examById, studentBySbd, upsertResult, savePhoto, removePhoto, setActiveExam, uid, DEFAULT_SETTINGS } from '../state.js';
+import { buildSheet, sheetBadge, codeDigitsOf, choicesOf } from '../layout.js';
 import { decodeSheet } from '../omr.js';
+import { detectPaperQuad, warpQuad } from '../docscan.js';
 import { gradeResult, totalMax, sectionsForCode, sectionOffsets, subjectOfCode } from '../grader.js';
 import { createAnswerForm } from './answer-form.js';
 import { openLiveCamera } from './live-camera.js';
@@ -77,7 +78,10 @@ async function decodeFile(file, exam) {
     }
   }
 
-  const maxW = scanTuner.width;
+  // Người dùng chỉnh "Độ nét ảnh" trong Cài đặt thì ưu tiên trị đó; còn mặc định
+  // thì dùng cỡ ảnh thích ứng theo thiết bị (máy chậm tự hạ dần).
+  const configuredW = Math.round(Number(state.settings?.scanMaxWidth) || 0);
+  const maxW = configuredW > 0 && configuredW !== DEFAULT_SETTINGS.scanMaxWidth ? configuredW : scanTuner.width;
   const scale = Math.min(1, maxW / (bitmap.width || 1));
   const w = Math.max(1, Math.round((bitmap.width || 1) * scale));
   const h = Math.max(1, Math.round((bitmap.height || 1) * scale));
@@ -92,27 +96,73 @@ async function decodeFile(file, exam) {
   bitmap.close?.();
 
   const imageData = ctx.getImageData(0, 0, w, h);
+  const sheet = buildSheet(exam.sheetKind);
   const started = performance.now();
-  const decoded = decodeSheet(imageData, buildSheet(exam.sheetKind), { maxWidth: maxW });
+  const fillThreshold = Number(state.settings?.fillThreshold);
+  const faintThreshold = Number(state.settings?.faintThreshold);
+  const scanOpts = {
+    maxWidth: maxW,
+    ...(Number.isFinite(fillThreshold) && fillThreshold > 0 ? { fillThreshold } : null),
+    ...(Number.isFinite(faintThreshold) && faintThreshold > 0 ? { faintThreshold } : null),
+  };
+
+  // Nhận diện 4 góc tờ phiếu rồi làm thẳng như máy scan (bỏ mặt bàn thừa).
+  // Nếu ảnh đã cắt sát phiếu hoặc không chắc 4 góc thì giữ nguyên ảnh gốc.
+  let source = imageData;
+  let cropped = false;
+  let decoded;
+  if (state.settings?.autoCrop !== false) {
+    try {
+      const quad = detectPaperQuad(imageData);
+      if (quad) {
+        const flat = warpQuad(imageData, quad, { maxWidth: maxW });
+        if (flat.width >= 64 && flat.height >= 64) {
+          try {
+            const decodedWarped = decodeSheet(flat, sheet, scanOpts);
+            decoded = decodedWarped;
+            source = flat;
+            cropped = true;
+          } catch {
+            /* làm thẳng không đọc được → thử lại ảnh gốc bên dưới */
+          }
+        }
+      }
+    } catch {
+      /* lỗi nhận diện góc: dùng ảnh gốc */
+    }
+  }
+  if (!cropped) decoded = decodeSheet(imageData, sheet, scanOpts);
   scanTuner.record(performance.now() - started);
   decoded.flags = flagsForCode(exam, decoded, decoded.code);
+  decoded.cropped = cropped;
 
-  const pw = Math.min(deviceProfile.previewMaxWidth, w);
-  const ph = Math.max(1, Math.round((h * pw) / w));
+  const sw = source.width;
+  const sh = source.height;
+  let srcCanvas = canvas;
+  if (source !== imageData) {
+    srcCanvas = document.createElement('canvas');
+    srcCanvas.width = sw;
+    srcCanvas.height = sh;
+    const sctx = srcCanvas.getContext('2d');
+    sctx.putImageData(new ImageData(new Uint8ClampedArray(source.data), sw, sh), 0, 0);
+  }
+
+  const pw = Math.min(deviceProfile.previewMaxWidth, sw);
+  const ph = Math.max(1, Math.round((sh * pw) / sw));
   const preview = document.createElement('canvas');
   preview.width = pw;
   preview.height = ph;
   const pctx = preview.getContext('2d');
   pctx.fillStyle = '#ffffff';
   pctx.fillRect(0, 0, pw, ph);
-  pctx.drawImage(canvas, 0, 0, pw, ph);
+  pctx.drawImage(srcCanvas, 0, 0, pw, ph);
   const blob = await new Promise((resolve) => preview.toBlob(resolve, 'image/jpeg', 0.72));
 
   return {
     previewBlob: blob,
     previewUrl: URL.createObjectURL(blob),
-    width: w,
-    height: h,
+    width: sw,
+    height: sh,
     decoded,
   };
 }
@@ -201,7 +251,8 @@ async function tryAutoSave(exam, item) {
   const sbd = String(d.sbd || '').trim();
   const code = String(d.code || '').trim();
   if (!sbd || !code) return false;
-  if (exam.sheetKind === '3part-3code' && !/^\d{3}$/.test(code)) return false;
+  const digits = codeDigitsOf(exam.sheetKind);
+  if (code.length !== digits || !/^\d+$/.test(code)) return false;
   if (d.flags?.some((flag) => /^(sbd|code)\|/.test(flag.key))) return false;
   if (d.flags?.some((flag) => flag.type === 'double' && flag.key.startsWith('part1|'))) return false;
   if (!exam.keys?.[code]) return false;
@@ -313,6 +364,7 @@ function openReview(item) {
       flags: currentFlags(),
       onChange: () => updateScore(),
       base: sectionOffsets(exam, code),
+      choices: choicesOf(exam.sheetKind),
     });
     formHost.replaceChildren(form.root);
     builtCode = code;
@@ -431,8 +483,9 @@ function openReview(item) {
         return;
       }
       const code = codeInput.value.trim();
-      if (exam.sheetKind === '3part-3code' && !/^\d{3}$/.test(code)) {
-        toast('Nhập mã đề đúng 3 chữ số, kể cả số 0 ở đầu.', 'warn');
+      const codeLen = codeDigitsOf(exam.sheetKind);
+      if (code.length !== codeLen || !/^\d+$/.test(code)) {
+        toast(`Nhập mã đề đúng ${codeLen} chữ số, kể cả số 0 ở đầu.`, 'warn');
         codeInput.focus();
         return;
       }

@@ -1,4 +1,6 @@
 """Nút tích Phần III (cho điểm cả câu, sai đề): bật/tắt giữ giá trị cũ, lưu, chấm bài bỏ trống vẫn có điểm."""
+import re
+
 from playwright.sync_api import expect, sync_playwright
 
 with sync_playwright() as playwright:
@@ -10,9 +12,11 @@ with sync_playwright() as playwright:
         page.goto("http://localhost:5218/#/exams")
         expect(page.locator(".kg-exams")).to_be_visible()
         page.get_by_role("button", name="Tạo bài mới").click()
-        create = page.get_by_role("dialog", name="Tạo bài mới")
-        create.get_by_label("Tên bài").fill("Tick III")
-        create.get_by_role("button", name="Tạo", exact=True).click()
+        picker = page.get_by_role("dialog", name="Chọn mẫu phiếu")
+        picker.get_by_role("button", name=re.compile("^BGDĐT 2025")).click()
+        create = page.get_by_role("dialog", name="Tạo bài chấm")
+        create.get_by_label("Tên bài chấm").fill("Tick III")
+        create.get_by_role("button", name="Tạo bài chấm", exact=True).click()
 
         editor = page.get_by_role("dialog", name="Đáp án", exact=True)
         tick = editor.get_by_role("button", name="Câu 23: cho điểm cả câu (sai đề)", exact=True)

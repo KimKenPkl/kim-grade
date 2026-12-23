@@ -4,7 +4,7 @@ import { normalizeNum } from './grader.js';
 
 const PREFIX = 'KG1:';
 const PARTS = ['part1', 'part2', 'part3'];
-const LIMITS = [120, 8, 6];
+const LIMITS = [120, 16, 12];
 qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
 
 const UNSUPPORTED_QR = 'Đây không phải mã QR KIM Grade hoặc TNMaker được hỗ trợ.';
@@ -32,9 +32,9 @@ function parseKg1Qr(text) {
     answers[part] = rows.map((value) => {
       if (i === 1 && p.type === 'submission') {
         if (Array.isArray(value) && value.length <= 4 && value.every((x) => ['', 'Đ', 'S'].includes(x))) return value;
-      } else if (typeof value === 'string' && value.length <= 32) {
+      } else if (typeof value === 'string' && value.length <= (i === 0 ? 240 : 32)) {
         if (!value) return value;
-        if (i === 0 && (p.type === 'key' ? /^(?:\*|[A-D](?:\|[A-D]){0,3})$/ : /^[A-D]{1,4}$/).test(value)) return value;
+        if (i === 0 && (p.type === 'key' ? /^(?:\*|[A-E](?:\|[A-E]){0,4})$/ : /^[A-E]{1,5}$/).test(value)) return value;
         if (i === 1 && /^[ĐS*-]{1,4}$/.test(value)) return value;
         if (i === 2 && (p.type === 'key' ? value === '*' || value.split('|').every((x) => Number.isFinite(normalizeNum(x))) : Number.isFinite(normalizeNum(value)))) return value;
       }
@@ -66,8 +66,7 @@ function parseTnmakerCode(raw, code) {
   const part1 = trimBlankTail([...chunks[0].trim()].map((ch) => {
     if (ch === '?') return '';
     const upper = ch.toUpperCase();
-    if (upper >= 'A' && upper <= 'D') return upper;
-    if (upper === 'E') throw new Error(`Mã ${code}: QR TNMaker có đáp án Phần I là E, KIM Grade chỉ chấm A–D.`);
+    if (upper >= 'A' && upper <= 'E') return upper;
     throw new Error(`Mã ${code}: Phần I trong QR TNMaker có ký tự không hợp lệ.`);
   }));
   // Phần II: mỗi câu tối đa 4 ý Đ/S, các câu cách nhau bằng "_".

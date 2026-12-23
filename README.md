@@ -2,7 +2,7 @@
 
 `copyright@kimkenpkl`
 
-**[Tải KIM Grade cho Android (.apk)](https://github.com/KimKenPkl/kim-grade-app/releases/download/v1.2.0/kim-grade-1.2.apk)** — Android 8.0 trở lên. Có thể dùng web nếu không muốn cài. Tệp APK 1.2 (có nhập QR đáp án TNMaker, đánh giá bằng Muse AI, khoanh vị trí cần soát trên ảnh phiếu) được lưu ở release của repo `kim-grade-app`; mã nguồn và bản web chính thức nằm ở repo `kim-grade` này.
+**[Tải KIM Grade cho Android (.apk)](https://github.com/KimKenPkl/kim-grade-app/releases/download/v1.3.0/kim-grade-1.3.apk)** — Android 8.0 trở lên. Có thể dùng web nếu không muốn cài. Tệp APK 1.3 (thêm phiếu QM/UnT, mã đề 4 số, tự nhận 4 góc phiếu, giao diện tối) được lưu ở release của repo `kim-grade-app`; mã nguồn và bản web chính thức nằm ở repo `kim-grade` này.
 
 **[Mở KIM Grade](https://kimkenpkl.github.io/kim-grade/)** → **Kiểm tra** → **Tạo bài mới** (dấu +) → chọn loại phiếu và nhập Excel SmartTest / YoungMix (`.xlsx`) hoặc nhập đáp án bằng tay → lưu đáp án → **Chấm bài** → **Bảng điểm** để tải Excel/CSV hoặc xem tổng hợp.
 
