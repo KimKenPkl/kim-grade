@@ -331,7 +331,7 @@ export function openExamEditor(examId = null, onSaved = () => {}, sheetKind = nu
       el('span', { class: 'kg-pick-check', 'aria-hidden': 'true', html: icon('check', 14) }),
       el('span', { class: 'kg-pick-prev', 'aria-hidden': 'true' }, previewFor(kind)),
       el('b', { text: meta.name }),
-      el('small', { text: meta.desc })
+      el('small', { text: ['mc', 'big3'].includes(meta.layout) ? `${meta.desc} · Mẫu KIM Grade` : meta.desc })
     )));
 
     head.replaceChildren(bar, tabs);

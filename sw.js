@@ -6,7 +6,7 @@
  */
 
 const CACHE_PREFIX = `kim-grade:${new URL(self.registration.scope).pathname}:`;
-const VERSION = `${CACHE_PREFIX}v15`;
+const VERSION = `${CACHE_PREFIX}v16`;
 const SHELL = [
   './',
   './index.html',

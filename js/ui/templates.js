@@ -5,6 +5,16 @@ import { sheetSVG, printSheets } from '../render-svg.js';
 // Thư viện in theo đúng thứ tự khai báo trong SHEET_KINDS (bgd-2025 đầu tiên),
 // thêm các mẫu mới mà không phải sửa danh sách ở đây.
 const ORDER = Object.keys(SHEET_KINDS);
+const TNMAKER_SOURCE = Object.freeze({
+  'qm-2025': 'QM_2025_4MD',
+  'qm-40-16-12': 'QM_2025_40_16_12',
+  'unt-2025': 'UNT_40_8_6',
+  'unt-30-8-10': 'UNT_30_8_10',
+  'mc-20-5': 'TN_20_4MD_5DA',
+  'mc-40-5': 'TN_40_4MD_5DA',
+  'mc-60-5': 'TN_60_4MD_5DA',
+  'mc-100-5': 'TN_100_4MD_5DA',
+});
 
 export function openSheetCustomizer(exam) {
   const title = el('input', { value: exam.name || '', maxlength: 75 });
@@ -40,6 +50,7 @@ export function openTemplateGallery(ctx) {
 
   for (const kind of ORDER) {
     const meta = SHEET_KINDS[kind];
+    const source = TNMAKER_SOURCE[kind];
     const card = el(
       'div',
       { class: 'tpl-card' },
@@ -48,6 +59,7 @@ export function openTemplateGallery(ctx) {
         : el('div', { class: 'tpl-thumb', html: sheetSVG(kind, { showFooter: false }) }),
       el('div', { class: 'tpl-name', text: meta.label }),
       el('div', { class: 'tpl-desc', text: meta.hint }),
+      source && el('p', { class: 'muted small', text: 'Ảnh trên là bản KIM Grade. Mẫu này không quét được bản in TNMaker.' }),
       el(
         'div',
         { class: 'tpl-actions' },
@@ -56,8 +68,15 @@ export function openTemplateGallery(ctx) {
         }) : el('button', {
           type: 'button',
           class: 'btn btn-sm',
-          text: 'Chỉnh và in phiếu',
+          text: source ? 'In bản KIM Grade' : 'Chỉnh và in phiếu',
           onclick: () => openSheetCustomizer({ sheetKind: kind }),
+        }),
+        source && el('a', {
+          class: 'btn btn-sm',
+          href: `https://sua-phieu.tnmaker.net/?mau=${source}`,
+          target: '_blank', rel: 'noopener noreferrer',
+          text: 'Mở mẫu gốc TNMaker ↗',
+          'aria-label': `Mở mẫu gốc TNMaker: ${meta.label}`,
         }),
         el('button', {
           type: 'button',

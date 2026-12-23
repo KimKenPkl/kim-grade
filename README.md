@@ -79,6 +79,8 @@ Mẹo để đọc chính xác: nền sáng đều, chụp từ trên xuống th
 
 **Phiếu tuỳ chỉnh số câu:** Trong **Tạo bài mới → Tuỳ chỉnh**, chọn số câu từng phần (nhập `0` để bỏ phần đó), A–D hoặc A–E và mã đề 3 hoặc 4 số. Xem trước hoặc in thử trước khi tạo bài. Ứng dụng chỉ nhận cấu hình vừa một mặt A4. Thang điểm mặc định là 10 và có thể chỉnh trước khi chấm.
 
+**Mẫu TNMaker:** Các thẻ QM, UnT và A–E có hai lựa chọn riêng: **In bản KIM Grade** để quét trong KIM Grade, hoặc **Mở mẫu gốc TNMaker** để in từ trình sửa phiếu chính thức của TNMaker. Cùng số câu không có nghĩa là cùng vị trí ô tô. Chưa dùng bản in TNMaker để quét bằng các mẫu KIM Grade hiện có. Điều này không ảnh hưởng đến việc nhập QR đáp án TNMaker.
+
 ### Chấm tập trung (Limited)
 
 Dành cho trường/tổ chấm nhiều môn trong cùng một đợt: một bài duy nhất chứa mọi mã đề của mọi môn, không giới hạn số mã đề hay số môn.

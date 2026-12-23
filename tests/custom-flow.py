@@ -78,7 +78,18 @@ with sync_playwright() as playwright:
         page.keyboard.press("Escape")
         page.goto("http://localhost:5218/#/dashboard")
         page.get_by_role("button", name="Mẫu phiếu", exact=True).click()
-        page.get_by_role("dialog", name="Mẫu phiếu", exact=True).get_by_role(
+        gallery = page.get_by_role("dialog", name="Mẫu phiếu", exact=True)
+        originals = gallery.get_by_role("link", name="Mở mẫu gốc TNMaker:")
+        expect(originals).to_have_count(8)
+        urls = set(originals.evaluate_all("(links) => links.map((link) => link.href)"))
+        assert urls == {
+            f"https://sua-phieu.tnmaker.net/?mau={source}" for source in (
+                "QM_2025_4MD", "QM_2025_40_16_12", "UNT_40_8_6", "UNT_30_8_10",
+                "TN_20_4MD_5DA", "TN_40_4MD_5DA", "TN_60_4MD_5DA", "TN_100_4MD_5DA",
+            )
+        }, urls
+        expect(gallery.get_by_role("button", name="In bản KIM Grade")).to_have_count(8)
+        gallery.get_by_role(
             "button", name="Chọn số câu", exact=True
         ).click()
         expect(picker.get_by_role("tab", name="Tuỳ chỉnh", exact=True)).to_have_attribute("aria-selected", "true")
