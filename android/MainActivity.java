@@ -173,7 +173,7 @@ public final class MainActivity extends Activity {
               && HOST.equals(origin.getHost()) && origin.getPort() == -1;
           boolean videoOnly = resources != null && resources.length == 1
               && PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resources[0]);
-          if (!trusted || !videoOnly || !isScannerRoute() || !resumed || isFinishing()) {
+          if (!trusted || !videoOnly || !isCameraPage() || !resumed || isFinishing()) {
             request.deny();
             return;
           }
@@ -351,23 +351,21 @@ public final class MainActivity extends Activity {
   // ------------------------------------------------------------------ camera
 
   /**
-   * Chỉ cho phép camera khi trang đang ở màn quét.
-   * Route hiện tại là #/scan (có thể kèm ?mode=photos). Nếu sau này đổi tên
-   * route, cập nhật thêm tiền tố ở đây (xem android/README.md).
+   * Camera chỉ dùng trên tài liệu nội bộ: chấm phiếu hoặc nhập QR đáp án.
    */
-  private boolean isScannerRoute() {
+  private boolean isCameraPage() {
     if (web == null) return false;
     String url = web.getUrl();
     if (url == null) return false;
     Uri u = Uri.parse(url);
-    if (!"https".equals(u.getScheme()) || !HOST.equals(u.getHost()) || u.getPort() != -1) return false;
+    if (!"https".equals(u.getScheme()) || !HOST.equals(u.getHost()) || u.getPort() != -1
+        || !"/assets/index.html".equals(u.getPath())) return false;
     String frag = u.getFragment();
-    if (frag == null) return false;
+    if (frag == null) return true; // Trang đầu cũng mở được trình tạo bài.
     String route = frag.startsWith("/") ? frag.substring(1) : frag;
     int q = route.indexOf('?');
     if (q >= 0) route = route.substring(0, q);
-    return route.equals("scan") || route.startsWith("scan")
-        || route.startsWith("quet") || route.startsWith("camera");
+    return route.isEmpty() || route.equals("scan") || route.equals("exams") || route.equals("dashboard");
   }
 
   private void denyPendingCamera() {
@@ -384,7 +382,7 @@ public final class MainActivity extends Activity {
       PermissionRequest pending = cameraRequest;
       cameraRequest = null;
       if (results.length == 1 && results[0] == PackageManager.PERMISSION_GRANTED
-          && !isFinishing() && isScannerRoute()) {
+          && !isFinishing() && isCameraPage()) {
         pending.grant(new String[] { PermissionRequest.RESOURCE_VIDEO_CAPTURE });
       } else {
         pending.deny();

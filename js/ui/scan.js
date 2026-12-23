@@ -66,7 +66,7 @@ function loadViaImage(file) {
   });
 }
 
-async function decodeFile(file, exam) {
+export async function decodeFile(file, exam) {
   let bitmap = null;
   try {
     bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });

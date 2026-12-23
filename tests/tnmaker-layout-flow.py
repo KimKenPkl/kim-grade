@@ -1,6 +1,6 @@
 """Rasterize original TNMaker vectors, then check blank and marked forms.
 
-Pass the directory containing the eight official template JSON exports.
+Pass the directory containing the official template JSON exports.
 """
 import argparse
 import base64
@@ -13,6 +13,7 @@ from PIL import Image
 from playwright.sync_api import sync_playwright
 
 FORMS = {
+    "TN_2025_3MD": "tn-2025-3md",
     "QM_2025_4MD": "qm-2025", "QM_2025_40_16_12": "qm-40-16-12",
     "UNT_40_8_6": "unt-2025", "UNT_30_8_10": "unt-30-8-10",
     **{f"TN_{n}_4MD_5DA": f"mc-{n}-5" for n in (20, 40, 60, 100)},
@@ -45,11 +46,11 @@ def main(directory):
             source = json.loads((directory / f"{form}.json").read_text(encoding="utf8"))
             kind = f"tnm-{base}"
             marks, expected = app.evaluate("""async (kind) => {
-                const { buildSheet } = await import('/js/layout.js');
+                const { buildSheet, codeDigitsOf } = await import('/js/layout.js');
                 const { bubbles } = buildSheet(kind);
                 const n = section => Math.max(0, ...bubbles.filter(b => b.section === section).map(b => b.q + 1));
                 const width = Math.max(...bubbles.filter(b => b.section === 'sbd').map(b => b.slot)) + 1;
-                const sbd = '02791364'.slice(0, width), code = '0713';
+                const sbd = '02791364'.slice(0, width), code = codeDigitsOf(kind) === 3 ? '007' : '0713';
                 const five = kind.includes('-5');
                 const part1 = Array.from({length: n('part1')}, (_, i) => (five ? 'EABCD' : 'DABC')[i % (five ? 5 : 4)]);
                 const part2 = Array.from({length: n('part2')}, (_, i) => i % 2 ? ['S','Đ','Đ','S'] : ['Đ','S','Đ','S']);

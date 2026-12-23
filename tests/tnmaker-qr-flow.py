@@ -43,14 +43,16 @@ with sync_playwright() as playwright:
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.goto("http://localhost:5218/#/exams")
     expect(page.locator(".kg-exams")).to_be_visible()
-    page.get_by_role("button", name="Tạo bài mới").click()
-    picker = page.get_by_role("dialog", name="Chọn mẫu phiếu")
-    picker.get_by_role("tab", name="QM", exact=True).click()
-    picker.get_by_role("button", name="3 số", exact=True).click()
-    picker.get_by_role("button", name=re.compile("^3 phần · mã 3 số")).click()
-    create = page.get_by_role("dialog", name="Tạo bài chấm")
-    create.get_by_label("Tên bài chấm").fill("TN thử")
-    create.get_by_role("button", name="Tạo bài chấm", exact=True).click()
+    # Three-digit legacy exams retain QR interoperability, without offering
+    # their invented artwork as a new standardized sheet.
+    page.evaluate("""async () => {
+        const {saveExam} = await import('/js/state.js');
+        const {cloneSections} = await import('/js/grader.js');
+        const {openExamEditor} = await import('/js/ui/exams.js');
+        const exam = await saveExam({name:'TN thử', sheetKind:'3part-3code', codes:['101'],
+            sections:cloneSections('3part-3code'), keys:{'101':{part1:[],part2:[],part3:[]}}});
+        openExamEditor(exam.id);
+    }""")
     editor = page.get_by_role("dialog", name="Đáp án", exact=True)
     expect(editor).to_be_visible()
     editor.get_by_text("Nhập / xuất đáp án", exact=True).click()
@@ -62,6 +64,7 @@ with sync_playwright() as playwright:
     expect(editor.get_by_text(re.compile("Đã nhập 2 mã đề từ QR TNMaker: 101, 102"))).to_be_visible()
     expect(editor.locator(".code-tab")).to_have_count(2)
 
+    editor.get_by_role("button", name="101", exact=True).click()
     first = editor.get_by_role("group", name="Phần I, câu 1", exact=True)
     expect(first.get_by_role("button", name="A", exact=True)).to_have_attribute("aria-pressed", "true")
     blank = editor.get_by_role("group", name="Phần I, câu 5", exact=True)

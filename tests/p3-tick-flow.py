@@ -12,6 +12,7 @@ with sync_playwright() as playwright:
         page.goto("http://localhost:5218/#/exams")
         expect(page.locator(".kg-exams")).to_be_visible()
         page.get_by_role("button", name="Tạo bài mới").click()
+        page.get_by_role("button", name="Đổi", exact=True).click()
         picker = page.get_by_role("dialog", name="Chọn mẫu phiếu")
         picker.get_by_role("button", name=re.compile("^BGDĐT 2025")).click()
         create = page.get_by_role("dialog", name="Tạo bài chấm")
@@ -19,6 +20,7 @@ with sync_playwright() as playwright:
         create.get_by_role("button", name="Tạo bài chấm", exact=True).click()
 
         editor = page.get_by_role("dialog", name="Đáp án", exact=True)
+        editor.get_by_role("button", name="0101", exact=True).click()
         tick = editor.get_by_role("button", name="Câu 23: cho điểm cả câu (sai đề)", exact=True)
         cell_input = editor.get_by_label("Phần III, câu 23", exact=True)
         expect(tick).to_have_attribute("aria-pressed", "false")

@@ -1,0 +1,230 @@
+{
+  "source_index": "https://sua-phieu.tnmaker.net/templates/index.json",
+  "templates": [
+    {
+      "id": "TN_2025_4MD",
+      "source_url": "https://sua-phieu.tnmaker.net/templates/TN_2025_4MD.json",
+      "sha256": "150665a18dc2792da2963ca29ff02d59a3e9e31fe72e79eeefa9264657e27245",
+      "pdf_sha256": "d7ecf9bed3c6872f8556cd3548869cbaf1055dcfa1b5a2d76b85487896b16270",
+      "paths": 1756
+    },
+    {
+      "id": "TN_2025_Official",
+      "source_url": "https://sua-phieu.tnmaker.net/templates/TN_2025_Official.json",
+      "sha256": "330908d222b3b74cf77157a61c54aa9e6e665dc0afe8068ba72e5eae7857f0bd",
+      "pdf_sha256": "36190315986b8b2d077cbcdeb2d55fe7fe6eee42ee9fff23dfd6b9944fa5a3c9",
+      "paths": 1940
+    },
+    {
+      "id": "TN_2025_3MD",
+      "source_url": "https://sua-phieu.tnmaker.net/templates/TN_2025_3MD.json",
+      "sha256": "be9f363396a61877567fd1921b60a5beecf4b6be8e449551b02bdfb4cfa1217e",
+      "pdf_sha256": "e4e9ed45d95c12262efa88314801acdbf234074fa9a98624e9c8ba69fbecfe38",
+      "paths": 1899
+    },
+    {
+      "id": "TN_Horizontal_2025",
+      "source_url": "https://sua-phieu.tnmaker.net/templates/TN_Horizontal_2025.json",
+      "sha256": "f8bef15604b563954fc8c5719186e676c133b4b95e55e709f6899b5f92dd6558",
+      "pdf_sha256": "6593861bd7aa4eb6c5e5379e39cfa69ab415dea747c2f2255492149714556c22",
+      "paths": 1343
+    },
+    {
+      "id": "TN_Horizontal_2025_4MD",
+      "source_url": "https://sua-phieu.tnmaker.net/templates/TN_Horizontal_2025_4MD.json",
+      "sha256": "58c0f092debc9f10a46af30da8a9eeaadf25106dc15d5b7d08959d78e9af8ed1",
+      "pdf_sha256": "fcb03cb0aa7e7e745f2602e71c52bde6dc4ddf6458452c030228e3d0f81d4ad9",
+      "paths": 1355
+    },
+    {
+      "id": "QM_2025_40_16_12",
+      "source_url": "https://sua-phieu.tnmaker.net/templates/QM_2025_40_16_12.json",
+      "sha256": "be31cd4609c01fbdfd484a2bb7167c37226c272205cc28b8f0436abf612c086a",
+      "pdf_sha256": "87dae325ab5a2700c360ae5c850b50a206727afd2dac1805add709d72f4a990a",
+      "paths": 2391
+    },
+    {
+      "id": "QM_2025_4MD",
+      "source_url": "https://sua-phieu.tnmaker.net/templates/QM_2025_4MD.json",
+      "sha256": "89ed6167ba9e9fad941d40ada02d471875c6242685c49367e07d919a500a5077",
+      "pdf_sha256": "6a3e81eb63c5e3f8f96e09356591cbdf14f2a4e2cf4bd9dd42a1391fdd5a6658",
+      "paths": 1998
+    },
+    {
+      "id": "UNT_30_8_10",
+      "source_url": "https://sua-phieu.tnmaker.net/templates/UNT_30_8_10.json",
+      "sha256": "6c4bb1a8c6c90d21adfc5c04439d0e115667d750de92a5653a28a89b432906b9",
+      "pdf_sha256": "57ba2ef79a06bf3ed2bee5f247dbfca175e4c567a25580fe7496dbd9f96a02ae",
+      "paths": 1803
+    },
+    {
+      "id": "UNT_40_8_6",
+      "source_url": "https://sua-phieu.tnmaker.net/templates/UNT_40_8_6.json",
+      "sha256": "b1ae9b68820acc16a98c4e4d4ecc99db2a474ccca601acf5763a16f4de24e991",
+      "pdf_sha256": "0859b4198c060076c720806e51422072abbc3665a3da9a6d00ce62ffb2841b88",
+      "paths": 1477
+    },
+    {
+      "id": "TN_20",
+      "source_url": "https://sua-phieu.tnmaker.net/templates/TN_20.json",
+      "sha256": "1f5e1c9d955af23a3bbd346e0bd9920a903d8a7c64dc1385aa9d9fe2194f759a",
+      "pdf_sha256": "19f7179aa61971d3a6084d6cda41a0f6a46b740af1c2ea84d059ec916569694e",
+      "paths": 387
+    },
+    {
+      "id": "TN_40",
+      "source_url": "https://sua-phieu.tnmaker.net/templates/TN_40.json",
+      "sha256": "2ab3df1851f0b53d65cb71f818df4f2a7a6811327db2e8078d5c48357c74acc7",
+      "pdf_sha256": "209477bf3f12e85368644d40f897cd6dfa77f3728ba899c3710bc92ce81cac2f",
+      "paths": 522
+    },
+    {
+      "id": "TN_50",
+      "source_url": "https://sua-phieu.tnmaker.net/templates/TN_50.json",
+      "sha256": "30ab3cd1eab07f607fda015133bf4f5982242922c5234919f3175e06080b1c30",
+      "pdf_sha256": "2950b80560e8b8db00fc3c3ad39be7bc7b2e5d72e30a4478e4b69058a119a79b",
+      "paths": 1969
+    },
+    {
+      "id": "TN_60",
+      "source_url": "https://sua-phieu.tnmaker.net/templates/TN_60.json",
+      "sha256": "1a0537244509d8537a3e25714f31758a19fa269bbc05a00d3e9d9bf2148cbfcd",
+      "pdf_sha256": "97aaa582b3227ace7f8d4d6f72037c57fc71f36f437a9da68ca8851419c651ed",
+      "paths": 636
+    },
+    {
+      "id": "TN_100",
+      "source_url": "https://sua-phieu.tnmaker.net/templates/TN_100.json",
+      "sha256": "6f2c8e5b79c11e9e9b294e6dcd17b25658db0f4930c27a1226e9161c08429571",
+      "pdf_sha256": "8033c07314d1adffd00589625dc084bf8085b08a5decd0fa61a7806cae0794e0",
+      "paths": 907
+    },
+    {
+      "id": "TN_120",
+      "source_url": "https://sua-phieu.tnmaker.net/templates/TN_120.json",
+      "sha256": "f3fbd88f9db3a723990bb83d9b67005406f1e77853ff26d39afdd0e309403ef9",
+      "pdf_sha256": "36f2c9728bf2a0e1e71b611d45a25854f36a278bcd54f4aacf6f4e0038ce10e3",
+      "paths": 1524
+    },
+    {
+      "id": "TN_20_4MD",
+      "source_url": "https://sua-phieu.tnmaker.net/templates/TN_20_4MD.json",
+      "sha256": "fbec4891a12bfe8dbd827a9bcc3d82bceea18b39d093afeac972195028da1dcf",
+      "pdf_sha256": "52c31d4287882f86e2d42df765175e947b0ad96610d8e2d1fb5b345061426be6",
+      "paths": 439
+    },
+    {
+      "id": "TN_40_4MD",
+      "source_url": "https://sua-phieu.tnmaker.net/templates/TN_40_4MD.json",
+      "sha256": "28c99d1afcb1dff06c69bc6c15ed488022c3eaffdde4c54cb3018056385eed6b",
+      "pdf_sha256": "3141741a49acc03c621424d01bad127075bed8b5d4055912ada6afe0ecc299f5",
+      "paths": 564
+    },
+    {
+      "id": "TN_50_4MD",
+      "source_url": "https://sua-phieu.tnmaker.net/templates/TN_50_4MD.json",
+      "sha256": "cf95f95266f31b2505fa87a25f578fd4638788b42e3e2f0315f48686ca0841da",
+      "pdf_sha256": "e7439e23d784502c94323a00ed24c57ed780a9fd6b805ba5f6baaa3bff876de7",
+      "paths": 1200
+    },
+    {
+      "id": "TN_60_4MD",
+      "source_url": "https://sua-phieu.tnmaker.net/templates/TN_60_4MD.json",
+      "sha256": "48ce18f8b501c92b36e56e5d4ad58bf0a819b5d1fbcc03251995b181b380d07e",
+      "pdf_sha256": "186b5a88fbd17b2dc4e79a2b979236fe737cda42d19935dcc777fc9954274777",
+      "paths": 657
+    },
+    {
+      "id": "TN_100_4MD",
+      "source_url": "https://sua-phieu.tnmaker.net/templates/TN_100_4MD.json",
+      "sha256": "8dc61ef3ccf568a52979127208992b0b5c694ecb68d89a16910ddc6025baed99",
+      "pdf_sha256": "4e97991e64cf5497a50651a6bd19c05876a1f83831b2bc769b85c8731fde6c8b",
+      "paths": 950
+    },
+    {
+      "id": "TN_120_4MD",
+      "source_url": "https://sua-phieu.tnmaker.net/templates/TN_120_4MD.json",
+      "sha256": "99f5049920ee25cea953a86c6b79db21474fe1d8f4e8850a33f2140b8e5ea229",
+      "pdf_sha256": "d4d8caeb5e56ffdeae39683b13c93cc9621f6ac8640bb1e5efce18e3ade0bd55",
+      "paths": 1661
+    },
+    {
+      "id": "TN_20_5DA",
+      "source_url": "https://sua-phieu.tnmaker.net/templates/TN_20_5DA.json",
+      "sha256": "af55035e193d2adceb60c6605066f0e757c65f5424b82b27652c9e88227460bf",
+      "pdf_sha256": "d904a4ac80ceb968ae01272adbdb9194d7dedb4f646f57baa0d4b921988fd520",
+      "paths": 409
+    },
+    {
+      "id": "TN_40_5DA",
+      "source_url": "https://sua-phieu.tnmaker.net/templates/TN_40_5DA.json",
+      "sha256": "d0348db45569401467466a1b4d2fe117e7d428b5c38eead5f5dee9bba704034f",
+      "pdf_sha256": "c0c78660908bd72e2ca98551c9eb5fc1848e8ca768a9ff295ee91f20e0543f2d",
+      "paths": 566
+    },
+    {
+      "id": "TN_60_5DA",
+      "source_url": "https://sua-phieu.tnmaker.net/templates/TN_60_5DA.json",
+      "sha256": "bac65fc32162bf64da8c0d9dd65eb03fb5b5180d155c90f6d2d4a5174d4c4935",
+      "pdf_sha256": "b3065520826d8515bac363e70c185499955baa562065e99a31e32dcb20cc0cce",
+      "paths": 702
+    },
+    {
+      "id": "TN_100_5DA",
+      "source_url": "https://sua-phieu.tnmaker.net/templates/TN_100_5DA.json",
+      "sha256": "5491f7ef05c3cf87d5e0fd36ecb75a224ff9896ae0792c8d8ea4ddf58425f3b1",
+      "pdf_sha256": "39126faf620a0c3a4c4349eb4a145d5aa8e826699680750d995901e991afb4c8",
+      "paths": 1017
+    },
+    {
+      "id": "TN_20_4MD_5DA",
+      "source_url": "https://sua-phieu.tnmaker.net/templates/TN_20_4MD_5DA.json",
+      "sha256": "a661e58fdaeae35f07c9107dec55b5da2b4688aaff4344d07f22bdafc1aae160",
+      "pdf_sha256": "e31f598ead02ad5e1cb4394468a985056e5864f795f4926af46c1473a7e3d481",
+      "paths": 461
+    },
+    {
+      "id": "TN_40_4MD_5DA",
+      "source_url": "https://sua-phieu.tnmaker.net/templates/TN_40_4MD_5DA.json",
+      "sha256": "ca0a8e44f3abb82781bb81df92788d59ebe77257e14f6d6e1d17005dbde760f8",
+      "pdf_sha256": "41a2be95d09c0824e74887a2744c868d3d6da630efb5130af8e31cdac5b9989b",
+      "paths": 608
+    },
+    {
+      "id": "TN_60_4MD_5DA",
+      "source_url": "https://sua-phieu.tnmaker.net/templates/TN_60_4MD_5DA.json",
+      "sha256": "a9fc1ab02d2229023dcc1d7ffbe93e582c4f314a7ae2a2ac518e302c0fbe706f",
+      "pdf_sha256": "8ee19f32d0873d241d8829df6bf591d9330724f643d830bdd8c71e1ae0675ce0",
+      "paths": 723
+    },
+    {
+      "id": "TN_100_4MD_5DA",
+      "source_url": "https://sua-phieu.tnmaker.net/templates/TN_100_4MD_5DA.json",
+      "sha256": "b73ebae3ebbe519dd32baf3fece7fc088fa6fb77d05b05db49aa5de0f3e027f0",
+      "pdf_sha256": "f3a225ed3f4b46ab473fcfc41ab9da185e90bde91c2228e305dad3d5b9dd3cb7",
+      "paths": 1060
+    },
+    {
+      "id": "TN_Horizontal",
+      "source_url": "https://sua-phieu.tnmaker.net/templates/TN_Horizontal.json",
+      "sha256": "1c72823ec65df5ca414be39a4c88151589fd71beb49d6971ffb13e7572773ae5",
+      "pdf_sha256": "a0fe40998278335800259e2d762cab81989d577ae381e53b6922edeef728b2f7",
+      "paths": 1107
+    },
+    {
+      "id": "TN_Horizontal_4MD",
+      "source_url": "https://sua-phieu.tnmaker.net/templates/TN_Horizontal_4MD.json",
+      "sha256": "55c08b6f46b67f85cdfb64d1b1254fae4cfb042d297684f360cb82ca134a6956",
+      "pdf_sha256": "9da9225e44bee5e4ab2a6975631897e5b74261c2a7087c67f09c585a7454137e",
+      "paths": 1118
+    },
+    {
+      "id": "HSG_PhuTho_4MD",
+      "source_url": "https://sua-phieu.tnmaker.net/templates/HSG_PhuTho_4MD.json",
+      "sha256": "687bda1c11072bfc9dc21d3f149938e80e9550695aa20b8355ddc6e02b4e35c5",
+      "pdf_sha256": "65699e8e9995de8a28a3da53a2ccfb8a1f9ddf3f737703d4d119dc5f1794c160",
+      "paths": 2194
+    }
+  ],
+  "note": "PDF, SVG and PNG are derivatives of all original vector paths, not source PDFs. Original JSON exports are archived outside this repository. Artwork remains TNMaker; no headers, bubbles or markers are redrawn."
+}

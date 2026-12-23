@@ -218,7 +218,9 @@ export const TNMAKER_SOURCE = Object.freeze({
 });
 
 export const SHEET_KINDS = Object.freeze({
-  ...KIM_SHEET_KINDS,
+  ...Object.fromEntries(Object.entries(KIM_SHEET_KINDS).map(([kind, meta]) => [kind, {
+    ...meta, legacy: kind !== 'bgd-2025',
+  }])),
   ...Object.fromEntries(Object.entries(TNMAKER_SOURCE).map(([baseKind, source]) => {
     const base = KIM_SHEET_KINDS[baseKind];
     return [`tnm-${baseKind}`, {
@@ -227,7 +229,25 @@ export const SHEET_KINDS = Object.freeze({
       sourceUrl: `https://sua-phieu.tnmaker.net/?mau=${source}`,
     }];
   })),
+  'tnm-tn-2025-3md': {
+    ...KIM_SHEET_KINDS['qm-2025'],
+    baseKind: 'qm-2025',
+    sourceId: 'TN_2025_3MD',
+    layout: 'tnmaker',
+    codeDigits: 3,
+    label: 'TNMaker 2025 — mã đề 3 số (40/8/6)',
+    name: 'TNMaker 2025 · mã đề 3 số',
+    short: 'TNMaker 3 số',
+    desc: 'A4 dọc · 40 / 8 / 6',
+    hint: 'A4 dọc · mã đề 3 chữ số · tối đa 40 / 8 / 6 câu',
+    sourceUrl: 'https://sua-phieu.tnmaker.net/?mau=TN_2025_3MD',
+  },
 });
+
+/** Only original standardized sheets are offered for new exams. Old kinds remain readable. */
+export const STANDARD_SHEET_KINDS = Object.freeze(Object.fromEntries(
+  Object.entries(SHEET_KINDS).filter(([, meta]) => !meta.legacy)
+));
 
 export const SHEET_GROUPS = Object.freeze([
   { id: 'TN', label: 'TN' },
@@ -326,6 +346,7 @@ function customMeta(kind) {
     codeDigits,
     choices,
     layout: 'custom',
+    legacy: true,
     parts: Object.freeze({ part1, part2, part3 }),
   });
   customCache.set(kind, meta);
@@ -360,7 +381,7 @@ export function buildSheet(kind = '3part') {
   const meta = sheetMeta(kind);
   if (!meta) throw new Error('Loại phiếu không hợp lệ: ' + kind);
   if (meta.layout === 'tnmaker') {
-    const source = TNMAKER_GEOMETRY[TNMAKER_SOURCE[meta.baseKind]];
+    const source = TNMAKER_GEOMETRY[meta.sourceId ?? TNMAKER_SOURCE[meta.baseKind]];
     const mx = (x) => x * PAGE.w / source.width;
     const my = (y) => y * PAGE.h / source.height;
     return {

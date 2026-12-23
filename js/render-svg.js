@@ -21,6 +21,7 @@ export function esc(s) {
  * @returns {string} thẻ <svg> đầy đủ
  */
 export function sheetSVG(kind, opts = {}) {
+  if (sheetMeta(kind)?.sourceUrl) throw new Error('Dùng artwork gốc TNMaker, không dựng lại phiếu từ tọa độ OMR.');
   const sheet = buildSheet(kind);
   const { w: W, h: H } = PAGE;
   const out = [];

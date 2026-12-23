@@ -2,11 +2,13 @@
 
 `copyright@kimkenpkl`
 
-**[Tải KIM Grade 1.6 cho Android (.apk)](https://github.com/KimKenPkl/kim-grade-app/releases/download/v1.6.0/kim-grade-1.6.apk)** — Android 8.0 trở lên. Có thể dùng web nếu không muốn cài.
+**[Tải KIM Grade 1.9 cho Android (.apk)](https://github.com/KimKenPkl/kim-grade-app/releases/download/v1.9.0/kim-grade-1.9.apk)** — Android 8.0 trở lên. Có thể dùng web nếu không muốn cài.
 
 **[Mở KIM Grade](https://kimkenpkl.github.io/kim-grade/)** → **Kiểm tra** → **Tạo bài mới** (dấu +) → chọn loại phiếu và nhập Excel SmartTest / YoungMix (`.xlsx`) hoặc nhập đáp án bằng tay → lưu đáp án → **Chấm bài** → **Bảng điểm** để tải Excel/CSV hoặc xem tổng hợp.
 
 File Excel chỉ cung cấp đáp án, không mang theo thang điểm. Hãy kiểm tra cấu trúc đề và thang điểm của loại phiếu trước khi chấm. Để chấm qua ảnh, dùng phiếu in từ KIM Grade. Có nhu cầu chấm tập trung nhiều môn, nhiều mã đề, nhiều phòng? Bật **Chấm tập trung (Limited)** khi tạo bài — xem mục 4.
+
+**Chia sẻ đáp án bằng chữ (từ bản 1.7):** Mở bài có cấu hình phù hợp → **Nhập / xuất đáp án** → **Excel → Mã đáp án** để chuyển bảng Excel ngay trên thiết bị, hoặc **Chép mã đáp án** để chia sẻ mã đề đang chọn. Bên nhận mở bài chấm, chọn **Dán mã đáp án**, dán nguyên chuỗi `KGKEY1:` và kiểm tra mã đề, số câu trước khi nạp. App hỏi trước khi thay đáp án trùng mã. Bấm **Lưu đáp án** để lưu vào bài. Chuỗi không chứa thang điểm, không được mã hóa bảo mật; chỉ gửi cho người phụ trách chấm.
 
 Chấm phiếu trắc nghiệm **ngay trong trình duyệt** — mở web là dùng, không đăng nhập, không máy chủ, không giới hạn lượt chấm.
 

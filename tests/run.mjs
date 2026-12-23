@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { TNMAKER_CATALOG, tnmakerTemplate } from '../js/tnmaker-catalog.js';
+import { sheetSVG, printSheets } from '../js/render-svg.js';
 import {
   buildSheet,
   choicesOf,
@@ -8,6 +11,7 @@ import {
   MARKERS,
   SHEET_GROUPS,
   SHEET_KINDS,
+  STANDARD_SHEET_KINDS,
 } from '../js/layout.js';
 import {
   answerMatches,
@@ -35,7 +39,7 @@ import {
   createAdaptiveTuner,
   detectDeviceProfile,
 } from '../js/device.js';
-import { parseQr, qrMatrix, readQrPixels } from '../js/qr.js';
+import { encodeAnswerText, parseAnswerText, parseQr, qrMatrix, readQrPixels } from '../js/qr.js';
 import qrcode from '../js/vendor/qrcode.js';
 import {
   buildLearningAnalysis,
@@ -795,14 +799,21 @@ test('Mẫu phiếu TN/QM/UnT: nhóm, mã đề 3/4 số, 4/5 đáp án, thang �
     const max = totalMax({ sections: cloneSections(kind) });
     assert.ok(Math.abs(max - 10) < 1e-9, `${kind} thang điểm ${max}`);
   }
-  assert.equal(codeDigitsOf('3part-3code'), 3);
-  for (const kind of Object.keys(SHEET_KINDS).filter((k) => k !== '3part-3code')) {
-    assert.equal(codeDigitsOf(kind), 4, kind);
+  for (const kind of Object.keys(SHEET_KINDS)) {
+    assert.equal(codeDigitsOf(kind), ['3part-3code', 'tnm-tn-2025-3md'].includes(kind) ? 3 : 4, kind);
   }
   assert.deepEqual([...choicesOf('mc-20-5')], ['A', 'B', 'C', 'D', 'E']);
   assert.deepEqual([...choicesOf('mc-100-5')], ['A', 'B', 'C', 'D', 'E']);
   assert.deepEqual([...choicesOf('qm-2025')], ['A', 'B', 'C', 'D']);
   assert.deepEqual([...choicesOf('unt-2025')], ['A', 'B', 'C', 'D']);
+});
+
+test('TN_2025_3MD: ô tô 6 cột SBD, 3 cột mã đề và 40/8/6 câu', () => {
+  const kind = 'tnm-tn-2025-3md';
+  const counts = Object.create(null);
+  for (const bubble of buildSheet(kind).bubbles) counts[bubble.section] = (counts[bubble.section] || 0) + 1;
+  assert.deepEqual({ ...counts }, { sbd: 60, code: 30, part1: 160, part2: 64, part3: 258 });
+  assert.ok(STANDARD_SHEET_KINDS[kind]);
 });
 
 test('Phiếu TN 5 đáp án (mc-20-5): 5 bong bóng mỗi câu, mã đề 4 số, đọc được E', () => {
@@ -887,6 +898,24 @@ test('Giao diện: theme auto theo hệ điều hành, mặc định và cài đ
 });
 
 // ---------------------------------------------------------------- summary
+
+test('Chuỗi đáp án nhiều mã giữ số 0, ô trống, Đ/S và đáp án thay thế', () => {
+  const entries = [
+    { code: '0101', answers: { part1: ['A|B', '', '*'], part2: ['Đ-S*'], part3: ['−1,5|-1.50'] } },
+    { code: '007', answers: { part1: ['E'], part2: [], part3: [] } },
+  ];
+  const text = encodeAnswerText(entries);
+  assert.deepEqual(parseAnswerText(`\n  ${text}\n`), entries);
+  assert.deepEqual(parseAnswerText(encodeAnswerText([{ code: '0101', answers: {
+    part1: ['A', , 'B', ''], part2: [], part3: [],
+  } }]))[0].answers.part1, ['A', '', 'B']);
+  assert.throws(() => encodeAnswerText([entries[0], entries[0]]), /bị lặp/);
+  for (const invalid of [
+    text.slice(0, -1), 'KG1:{}', 'KGKEY1:[]', 'KGKEY1:[["__proto__",["A"],[],[]]]',
+    'KGKEY1:[["0101",["F"],[],[]]]', 'KGKEY1:[["0101",[],[],["sai"]]]',
+    'KGKEY1:[["0101",[],[],[]]]', 'x'.repeat(65537),
+  ]) assert.throws(() => parseAnswerText(invalid), invalid.slice(0, 70));
+});
 
 test('QR đáp án và bài làm giữ số 0 đầu, tiếng Việt và nhiều lựa chọn', () => {
   const payloads = [
@@ -2143,6 +2172,53 @@ test('Phiếu tuỳ chỉnh: cả ba phần luôn có điểm khi Phần II chi�
       assert.ok(blank.score < full.score, `${kind}: bỏ trống Phần III phải mất điểm`);
       assert.ok(full.detail.part3.every((item) => item.points > 0), kind);
     }
+  }
+});
+
+test('Thư viện TNMaker: 32 artwork gốc, PDF có hash và đủ tài nguyên offline', () => {
+  const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+  const provenance = JSON.parse(readFileSync(new URL('../assets/tnmaker/provenance.json', import.meta.url), 'utf8'));
+  assert.equal(TNMAKER_CATALOG.length, 32);
+  assert.equal(new Set(TNMAKER_CATALOG.map((t) => t.id)).size, 32);
+  assert.equal(provenance.templates.length, 32);
+  assert.equal(tnmakerTemplate('__proto__'), null);
+  for (const template of TNMAKER_CATALOG) {
+    assert.equal(tnmakerTemplate(template.id), template);
+    assert.equal(tnmakerTemplate(template.kind), template);
+    const record = provenance.templates.find((t) => t.id === template.id);
+    assert.ok(record, template.id);
+    for (const key of ['pdf', 'svg', 'preview']) {
+      assert.ok(existsSync(new URL('../' + template[key], import.meta.url)), template[key]);
+      assert.ok(sw.includes(`'${template[key]}'`), `offline: ${template[key]}`);
+    }
+    const svg = readFileSync(new URL('../' + template.svg, import.meta.url), 'utf8');
+    assert.equal((svg.match(/<path /g) || []).length, record.paths, template.id);
+    assert.ok(svg.includes(`viewBox="0 0 ${template.width}.0 ${template.height}.0"`)
+      || svg.includes(`viewBox="0 0 ${template.width} ${template.height}"`)
+      || new RegExp(`viewBox="0 0 ${template.width}(?:\\.0)? ${template.height}(?:\\.0)?"`).test(svg), template.id);
+    const pdf = readFileSync(new URL('../' + template.pdf, import.meta.url));
+    assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
+    assert.equal(createHash('sha256').update(pdf).digest('hex'), record.pdf_sha256, template.id);
+  }
+});
+
+test('Tạo bài mới chỉ dùng mẫu chuẩn; bài cũ và phiếu tự chọn không bị đổi tọa độ', () => {
+  assert.ok(STANDARD_SHEET_KINDS['bgd-2025']);
+  assert.equal(STANDARD_SHEET_KINDS['3part'], undefined);
+  assert.equal(STANDARD_SHEET_KINDS['mc-20-5'], undefined);
+  for (const [kind, meta] of Object.entries(STANDARD_SHEET_KINDS)) {
+    assert.ok(kind === 'bgd-2025' || (meta.sourceUrl && tnmakerTemplate(kind)), kind);
+    assert.ok(!meta.legacy, kind);
+    if (meta.sourceUrl) {
+      assert.throws(() => sheetSVG(kind), /artwork gốc TNMaker/);
+      assert.throws(() => printSheets({ sheetKind: kind }), /mẫu gốc TNMaker/);
+    }
+    assert.ok(buildSheet(kind).bubbles.length > 0, kind);
+  }
+  for (const kind of ['3part', 'mc-20-5', 'tc-40-2-0-a5-m3']) {
+    assert.ok(sheetMeta(kind).legacy, kind);
+    assert.match(sheetSVG(kind), /^<svg /);
+    assert.ok(buildSheet(kind).bubbles.length > 0, kind);
   }
 });
 

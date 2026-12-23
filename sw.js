@@ -6,7 +6,7 @@
  */
 
 const CACHE_PREFIX = `kim-grade:${new URL(self.registration.scope).pathname}:`;
-const VERSION = `${CACHE_PREFIX}v17`;
+const VERSION = `${CACHE_PREFIX}v21`;
 const SHELL = [
   './',
   './index.html',
@@ -24,6 +24,8 @@ const SHELL = [
   './js/device.js',
   './js/layout.js',
   './js/tnmaker-geometry.js',
+  './js/tnmaker-catalog.js',
+  './js/tnmaker-print.js',
   './js/omr.js',
   './js/docscan.js',
   './js/grader.js',
@@ -59,6 +61,104 @@ const SHELL = [
   './js/ui/backup.js',
   './js/ui/answer-form.js',
   './js/ui/templates.js',
+  // BEGIN TNMAKER ASSETS (generated)
+  './assets/tnmaker/TN_2025_4MD.png',
+  './assets/tnmaker/TN_2025_4MD.pdf',
+  './assets/tnmaker/TN_2025_4MD.svg',
+  './assets/tnmaker/TN_2025_Official.png',
+  './assets/tnmaker/TN_2025_Official.pdf',
+  './assets/tnmaker/TN_2025_Official.svg',
+  './assets/tnmaker/TN_2025_3MD.png',
+  './assets/tnmaker/TN_2025_3MD.pdf',
+  './assets/tnmaker/TN_2025_3MD.svg',
+  './assets/tnmaker/TN_Horizontal_2025.png',
+  './assets/tnmaker/TN_Horizontal_2025.pdf',
+  './assets/tnmaker/TN_Horizontal_2025.svg',
+  './assets/tnmaker/TN_Horizontal_2025_4MD.png',
+  './assets/tnmaker/TN_Horizontal_2025_4MD.pdf',
+  './assets/tnmaker/TN_Horizontal_2025_4MD.svg',
+  './assets/tnmaker/QM_2025_40_16_12.png',
+  './assets/tnmaker/QM_2025_40_16_12.pdf',
+  './assets/tnmaker/QM_2025_40_16_12.svg',
+  './assets/tnmaker/QM_2025_4MD.png',
+  './assets/tnmaker/QM_2025_4MD.pdf',
+  './assets/tnmaker/QM_2025_4MD.svg',
+  './assets/tnmaker/UNT_30_8_10.png',
+  './assets/tnmaker/UNT_30_8_10.pdf',
+  './assets/tnmaker/UNT_30_8_10.svg',
+  './assets/tnmaker/UNT_40_8_6.png',
+  './assets/tnmaker/UNT_40_8_6.pdf',
+  './assets/tnmaker/UNT_40_8_6.svg',
+  './assets/tnmaker/TN_20.png',
+  './assets/tnmaker/TN_20.pdf',
+  './assets/tnmaker/TN_20.svg',
+  './assets/tnmaker/TN_40.png',
+  './assets/tnmaker/TN_40.pdf',
+  './assets/tnmaker/TN_40.svg',
+  './assets/tnmaker/TN_50.png',
+  './assets/tnmaker/TN_50.pdf',
+  './assets/tnmaker/TN_50.svg',
+  './assets/tnmaker/TN_60.png',
+  './assets/tnmaker/TN_60.pdf',
+  './assets/tnmaker/TN_60.svg',
+  './assets/tnmaker/TN_100.png',
+  './assets/tnmaker/TN_100.pdf',
+  './assets/tnmaker/TN_100.svg',
+  './assets/tnmaker/TN_120.png',
+  './assets/tnmaker/TN_120.pdf',
+  './assets/tnmaker/TN_120.svg',
+  './assets/tnmaker/TN_20_4MD.png',
+  './assets/tnmaker/TN_20_4MD.pdf',
+  './assets/tnmaker/TN_20_4MD.svg',
+  './assets/tnmaker/TN_40_4MD.png',
+  './assets/tnmaker/TN_40_4MD.pdf',
+  './assets/tnmaker/TN_40_4MD.svg',
+  './assets/tnmaker/TN_50_4MD.png',
+  './assets/tnmaker/TN_50_4MD.pdf',
+  './assets/tnmaker/TN_50_4MD.svg',
+  './assets/tnmaker/TN_60_4MD.png',
+  './assets/tnmaker/TN_60_4MD.pdf',
+  './assets/tnmaker/TN_60_4MD.svg',
+  './assets/tnmaker/TN_100_4MD.png',
+  './assets/tnmaker/TN_100_4MD.pdf',
+  './assets/tnmaker/TN_100_4MD.svg',
+  './assets/tnmaker/TN_120_4MD.png',
+  './assets/tnmaker/TN_120_4MD.pdf',
+  './assets/tnmaker/TN_120_4MD.svg',
+  './assets/tnmaker/TN_20_5DA.png',
+  './assets/tnmaker/TN_20_5DA.pdf',
+  './assets/tnmaker/TN_20_5DA.svg',
+  './assets/tnmaker/TN_40_5DA.png',
+  './assets/tnmaker/TN_40_5DA.pdf',
+  './assets/tnmaker/TN_40_5DA.svg',
+  './assets/tnmaker/TN_60_5DA.png',
+  './assets/tnmaker/TN_60_5DA.pdf',
+  './assets/tnmaker/TN_60_5DA.svg',
+  './assets/tnmaker/TN_100_5DA.png',
+  './assets/tnmaker/TN_100_5DA.pdf',
+  './assets/tnmaker/TN_100_5DA.svg',
+  './assets/tnmaker/TN_20_4MD_5DA.png',
+  './assets/tnmaker/TN_20_4MD_5DA.pdf',
+  './assets/tnmaker/TN_20_4MD_5DA.svg',
+  './assets/tnmaker/TN_40_4MD_5DA.png',
+  './assets/tnmaker/TN_40_4MD_5DA.pdf',
+  './assets/tnmaker/TN_40_4MD_5DA.svg',
+  './assets/tnmaker/TN_60_4MD_5DA.png',
+  './assets/tnmaker/TN_60_4MD_5DA.pdf',
+  './assets/tnmaker/TN_60_4MD_5DA.svg',
+  './assets/tnmaker/TN_100_4MD_5DA.png',
+  './assets/tnmaker/TN_100_4MD_5DA.pdf',
+  './assets/tnmaker/TN_100_4MD_5DA.svg',
+  './assets/tnmaker/TN_Horizontal.png',
+  './assets/tnmaker/TN_Horizontal.pdf',
+  './assets/tnmaker/TN_Horizontal.svg',
+  './assets/tnmaker/TN_Horizontal_4MD.png',
+  './assets/tnmaker/TN_Horizontal_4MD.pdf',
+  './assets/tnmaker/TN_Horizontal_4MD.svg',
+  './assets/tnmaker/HSG_PhuTho_4MD.png',
+  './assets/tnmaker/HSG_PhuTho_4MD.pdf',
+  './assets/tnmaker/HSG_PhuTho_4MD.svg',
+  // END TNMAKER ASSETS
 ];
 
 self.addEventListener('install', (event) => {
@@ -66,13 +166,15 @@ self.addEventListener('install', (event) => {
     (async () => {
       const cache = await caches.open(VERSION);
       // Từng tệp một: một tệp lỗi không làm hỏng cả lần cài.
-      await Promise.all(
-        SHELL.map((url) =>
+      // The complete artwork library is larger than the shell. Bound concurrent
+      // downloads so first install does not compete with every preview request.
+      for (let start = 0; start < SHELL.length; start += 4) {
+        await Promise.all(SHELL.slice(start, start + 4).map((url) =>
           cache.add(new Request(url, { cache: 'reload' })).catch(() => {
-            /* bỏ qua tệp không tải được */
+            /* từng tệp lỗi sẽ được lưu lại khi người dùng mở với mạng */
           })
-        )
-      );
+        ));
+      }
       await self.skipWaiting();
     })()
   );

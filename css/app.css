@@ -3065,7 +3065,11 @@ select {
   display: block;
   width: 100%;
   height: 100%;
+  object-fit: contain;
 }
+
+.tpl-card[hidden] { display: none; }
+.tpl-retry[hidden] { display: none; }
 
 .tpl-name {
   font-weight: 700;
@@ -3432,6 +3436,12 @@ dialog.kg-key-dialog:not([open]) { display: none; }
 .kg-dialog-head { padding: 18px 16px 8px; }
 .kg-dialog-head h2 { margin: 0; font-size: 20px; }
 .kg-dialog-body { padding: 0 16px; overflow-y: auto; min-height: 0; }
+.kg-key-text-dialog:modal,
+.kg-key-text-dialog .kg-dialog-body { overscroll-behavior: contain; }
+.kg-key-text-dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
+.kg-key-text-dialog textarea { width: 100%; overflow-wrap: anywhere; }
+.kg-key-text-preview { margin: 0; padding-inline-start: 1.35rem; }
+.kg-key-text-preview:empty { display: none; }
 .kg-dialog-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 16px; }
 .kg-dialog-foot .btn { min-height: 48px; min-width: 64px; }
 .kg-primary { background: #141414; color: #fff; }
@@ -4106,6 +4116,40 @@ dialog.kg-tnm::backdrop { background: #0009; }
 .kg-tnm-host:has(> .kg-tnm-form) { display: flex; flex-direction: column; overflow: hidden; }
 .kg-tnm-form { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .kg-setup-scroll { flex: 1; min-height: 0; overflow-y: auto; display: grid; gap: 12px; padding: 14px 14px 10px; }
+.kg-setup-part .kg-part {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px;
+  border: 0; margin: 0; padding: 4px 0; min-width: 0;
+}
+.kg-setup-part .kg-part[hidden] { display: none; }
+.kg-part-count-wide { grid-column: 1 / -1; }
+.kg-setup-part .kg-float > input {
+  width: 100%; min-height: 44px; padding-inline: 10px;
+  border: 1px solid var(--line-strong); border-radius: 7px;
+}
+.kg-setup-part .kg-float > input[aria-invalid="true"] { border: 1px solid var(--red, #a12413); }
+.kg-count-error { color: var(--red, #a12413); font-size: .75rem; }
+.kg-count-error:empty, .key-section > [role="status"]:empty { display: none; }
+.kg-tnm-btns .kg-prow-total { margin-bottom: 8px; background: var(--brand-soft); }
+.kg-key-dialog .kg-add-key { min-width: 44px; min-height: 44px; }
+.kg-key-dialog .code-tabs { display: grid; gap: 4px; }
+.kg-key-dialog .code-tab {
+  width: 100%; min-height: 48px; display: flex; align-items: center; gap: 10px;
+  text-align: start; border-radius: 8px;
+}
+.kg-code-tag { min-width: 3.25em; text-align: center; font-variant-numeric: tabular-nums; }
+.kg-code-name { flex: 1; }
+.kg-key-dialog .key-editor[hidden] { display: none; }
+dialog.kg-add-key-menu { background: var(--surface); color: var(--ink); }
+.kg-add-key-menu .kg-dialog-body { padding-block: 0 4px; }
+.kg-add-key-option {
+  display: flex; align-items: center; gap: 14px; width: 100%; min-height: 48px;
+  text-align: start; color: inherit; background: none; border: 0; border-bottom: 1px solid var(--line);
+}
+.kg-add-key-option span { display: inline-flex; color: var(--brand); }
+.kg-add-key-option:hover, .kg-add-key-option:focus-visible { background: var(--brand-soft); }
+@media (max-width: 640px) {
+  dialog.kg-add-key-menu { width: 100%; max-width: 100%; margin: auto 0 0; border-radius: 20px 20px 0 0; }
+}
 .kg-setup-card {
   min-width: 0; padding: 12px 14px; border-radius: 12px; background: #fff;
   box-shadow: 0 1px 2px rgba(0, 0, 0, .06);

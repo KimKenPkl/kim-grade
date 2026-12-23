@@ -57,10 +57,18 @@ def inspect(path):
     ovals = lambda items: list(question_ovals(items, is_unt=is_unt))
     code_zone, = (p["rect"] for p in sheet["protect"] if "mã đề" in p["label"].lower())
     code = ovals(e for e in elems.values() if e.get("b") and
-                 all(a - 0.1 <= b if i < 2 else b <= a + 0.1
-                     for i, (a, b) in enumerate(zip(code_zone, e["b"]))))
+                  all(a - 0.1 <= b if i < 2 else b <= a + 0.1
+                      for i, (a, b) in enumerate(zip(code_zone, e["b"]))))
+    if sheet["id"] == "TN_2025_3MD":
+        # Column of printed digit labels to the right of the three fill slots.
+        code = [oval for oval in code if oval[0] < 550]
     sbd = ovals(elems[k] for k in sheet["sbd"]["els"])
-    if len(code) != 40 or len(sbd) not in (60, 80):
+    if sheet["id"] == "TN_2025_3MD":
+        # Two overlapping outlines for each printed label left of the six fill slots.
+        sbd = [oval for oval in sbd if oval[0] > 430]
+    expected_code = 30 if sheet["id"] == "TN_2025_3MD" else 40
+    expected_sbd = (60,) if sheet["id"] == "TN_2025_3MD" else (60, 80)
+    if len(code) != expected_code or len(sbd) not in expected_sbd:
         raise ValueError(f"{sheet['id']}: số ô mã đề/SBD khác dự kiến ({len(code)}/{len(sbd)})")
     parts = {}
     for part in sheet["parts"]:

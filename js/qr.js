@@ -5,6 +5,8 @@ import { normalizeNum } from './grader.js';
 const PREFIX = 'KG1:';
 const PARTS = ['part1', 'part2', 'part3'];
 const LIMITS = [120, 16, 12];
+export const ANSWER_TEXT_PREFIX = 'KGKEY1:';
+export const MAX_ANSWER_TEXT = 65536;
 qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
 
 const UNSUPPORTED_QR = 'Đây không phải mã QR KIM Grade hoặc TNMaker được hỗ trợ.';
@@ -20,6 +22,10 @@ function parseKg1Qr(text) {
   let p;
   try { p = JSON.parse(text.slice(PREFIX.length)); }
   catch { throw new Error('Dữ liệu trong mã QR bị lỗi.'); }
+  return validatePayload(p);
+}
+
+function validatePayload(p) {
   if (!p || !['key', 'submission'].includes(p.type) ||
       typeof p.code !== 'string' || !/^\d{1,4}$/.test(p.code) ||
       (p.type === 'submission' && (typeof p.sbd !== 'string' || !/^\d{1,8}$/.test(p.sbd)))) {
@@ -43,6 +49,38 @@ function parseKg1Qr(text) {
   }
   if (p.type === 'key' && !PARTS.some((part) => answers[part].some(Boolean))) throw new Error('Mã QR đáp án đang trống.');
   return { type: p.type, code: p.code, ...(p.type === 'submission' ? { sbd: p.sbd } : {}), answers };
+}
+
+/** Plain-text sharing format, separate from QR size limits. */
+export function encodeAnswerText(entries) {
+  const rows = entries.map(({ code, answers }) => [code, ...PARTS.map((part) => {
+    const values = Array.from(answers[part] || [], (value) => String(value ?? '').trim());
+    return trimBlankTail(values);
+  })]);
+  const text = ANSWER_TEXT_PREFIX + JSON.stringify(rows);
+  parseAnswerText(text);
+  return text;
+}
+
+export function parseAnswerText(text) {
+  if (typeof text !== 'string' || text.length > MAX_ANSWER_TEXT) throw new Error('Chuỗi đáp án quá dài.');
+  const value = text.trim();
+  if (!value.startsWith(ANSWER_TEXT_PREFIX)) throw new Error('Hãy dán đầy đủ chuỗi bắt đầu bằng KGKEY1:.');
+  let rows;
+  try { rows = JSON.parse(value.slice(ANSWER_TEXT_PREFIX.length)); }
+  catch { throw new Error('Chuỗi đáp án bị lỗi hoặc chưa được chép đầy đủ.'); }
+  if (!Array.isArray(rows) || !rows.length || rows.length > 200) throw new Error('Mỗi chuỗi cần có từ 1 đến 200 mã đề.');
+  const seen = new Set();
+  return rows.map((row) => {
+    if (!Array.isArray(row) || row.length !== 4) throw new Error('Cấu trúc chuỗi đáp án không hợp lệ.');
+    const [code, part1, part2, part3] = row;
+    let clean;
+    try { clean = validatePayload({ type: 'key', code, answers: { part1, part2, part3 } }); }
+    catch { throw new Error('Chuỗi có mã đề, số câu hoặc đáp án không hợp lệ.'); }
+    if (seen.has(code)) throw new Error(`Mã đề ${code} bị lặp trong chuỗi.`);
+    seen.add(code);
+    return { code, answers: clean.answers };
+  });
 }
 
 /** Đọc chuỗi đáp án một mã đề trong QR TNMaker (TLTN-BGD-2025-YoungMix, type 6). */

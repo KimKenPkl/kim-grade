@@ -2,7 +2,7 @@ import { el, field } from './common.js';
 import { qrImage, readQrFrame } from '../qr.js';
 import { detectDeviceProfile } from '../device.js';
 
-export function openQrTools({ title, getPayload, onRead, hint = '' }) {
+export function openQrTools({ title, getPayload, onRead, hint = '', startCamera = false, chooseImage = false }) {
   const profile = detectDeviceProfile();
   const status = el('p', { role: 'status' });
   const imageHost = el('div');
@@ -18,6 +18,7 @@ export function openQrTools({ title, getPayload, onRead, hint = '' }) {
   let stream = null;
   let timer = null;
   let generation = 0;
+  let scanButton;
   function stop() {
     generation++;
     clearInterval(timer);
@@ -51,11 +52,12 @@ export function openQrTools({ title, getPayload, onRead, hint = '' }) {
     },
   }));
   if (onRead) {
-    actions.append(el('button', {
+    scanButton = el('button', {
       type: 'button', class: 'btn', text: 'Quét bằng camera',
       onclick: async () => {
         stop();
         const token = generation;
+        status.textContent = 'Đang mở camera…';
         try {
           if (!navigator.mediaDevices?.getUserMedia) throw new Error('Camera cần HTTPS hoặc localhost. Có thể chọn ảnh QR thay thế.');
           const next = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
@@ -77,10 +79,16 @@ export function openQrTools({ title, getPayload, onRead, hint = '' }) {
             } catch (error) { stop(); fail(error); }
           }, profile.qrInterval);
         } catch (error) {
-          if (token === generation) { stop(); fail(error); }
+          if (token === generation) {
+            stop();
+            status.textContent = error.name === 'NotAllowedError'
+              ? 'Hãy cấp quyền camera, hoặc chọn ảnh QR từ thư viện.'
+              : 'Không mở được camera. Hãy thử lại hoặc chọn ảnh QR từ thư viện.';
+          }
         }
       },
-    }));
+    });
+    actions.append(scanButton);
     file.addEventListener('change', async () => {
       const image = file.files?.[0];
       if (!image) return;
@@ -105,7 +113,17 @@ export function openQrTools({ title, getPayload, onRead, hint = '' }) {
       }
     });
   }
-  dialog.addEventListener('close', () => { stop(); dialog.remove(); }, { once: true });
+  const onHashChange = (event) => { if (event.oldURL !== event.newURL && dialog.open) dialog.close(); };
+  dialog.addEventListener('close', () => {
+    stop();
+    window.removeEventListener('pagehide', stop);
+    window.removeEventListener('hashchange', onHashChange);
+    dialog.remove();
+  }, { once: true });
+  window.addEventListener('pagehide', stop);
+  window.addEventListener('hashchange', onHashChange);
   document.getElementById('modal-root').append(dialog);
   dialog.showModal();
+  if (startCamera) scanButton?.click();
+  if (chooseImage && onRead) file.click();
 }
