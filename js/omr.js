@@ -555,6 +555,12 @@ function findGlare(gray, w, h, H, groups, blankKeys, fillThreshold, faintKeys = 
     } else if (rimmed.rimUp >= 45 && rimmed.rimUp >= rimRest * 2) {
       out.set(key, { mark: rimmed, sure: false });
     } else if (ringRef >= 20) {
+      // Loá gần kín ô đã tô: viền in của đúng một ô mất hẳn trong khi các ô cùng câu còn rõ.
+      const byRing = list.slice().sort((x, y) => x.ring - y.ring);
+      if (byRing.length > 1 && byRing[1].ring >= ringRef * 0.6 && byRing[0].ring < byRing[1].ring * 0.45) {
+        out.set(key, { mark: byRing[0], sure: false, washed: true });
+        continue;
+      }
       // Viền in cũng biến mất: vùng này cháy sáng, không thể kết luận là bỏ trống.
       const lost = list.find((m) => m.ring < ringRef * 0.25 && m.paper >= 245);
       if (lost) out.set(key, { mark: lost, sure: false, washed: true });
@@ -936,6 +942,7 @@ export function decodeSheet(imageData, sheet, opts = {}) {
     } else if (
       !printedDigit && topDark && (topDark.darkScore ?? 0) >= 52 && (topDark.darkUp ?? 0) >= 42
       && (topDark.satRatio ?? 0) <= 0.85 && topDark.darkUp >= darkRest * 1.8
+      && !topDark.shadow && !onShadowEdge(gray, w, h, H, topDark.bubble)
     ) {
       // Vệt chói che phần lớn ô đã tô: trung bình tâm rớt điểm nhưng phần tư tối nhất
       // vẫn đậm và áp đảo hẳn các ô còn lại — nhận kèm cờ glare để người chấm soát lại.

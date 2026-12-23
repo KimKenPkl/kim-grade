@@ -138,6 +138,24 @@ export async function dbSaveExamAndResults(exam, results) {
   });
 }
 
+export async function dbSaveResultAndPhoto(result, photo, oldPhotoId) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction([STORES.results, STORES.photos], 'readwrite');
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error || new Error('Không lưu được bài và ảnh phiếu.'));
+    try {
+      tx.objectStore(STORES.results).put(result);
+      const photos = tx.objectStore(STORES.photos);
+      if (photo) photos.put(photo);
+      if (oldPhotoId && oldPhotoId !== photo?.id) photos.delete(oldPhotoId);
+    } catch (err) {
+      tx.abort();
+      reject(err);
+    }
+  });
+}
+
 export async function dbDel(store, key) {
   const db = await openDB();
   return new Promise((resolve, reject) => {

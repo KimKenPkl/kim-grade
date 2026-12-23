@@ -11,6 +11,8 @@
  *             cho điểm cả câu kể cả bài bỏ trống)
  */
 
+import { sheetMeta } from './layout.js';
+
 export const DEFAULT_SECTIONS = Object.freeze({
   'bgd-2025': Object.freeze({
     part1: Object.freeze({ count: 18, pointsEach: 0.25 }),
@@ -81,7 +83,34 @@ export const DEFAULT_SECTIONS = Object.freeze({
   }),
 });
 
+/**
+ * Thang điểm 10 mặc định cho phiếu tuỳ chỉnh, giữ tỉ lệ đề Bộ (0,25 · 1 · 0,25).
+ * Giáo viên vẫn sửa được điểm từng phần khi tạo bài.
+ */
+function customSections({ part1, part2, part3 }) {
+  const step = (n, by) => Math.floor(n / by + 1e-9) * by;
+  const weight = part1 * 0.25 + part2 + part3 * 0.25;
+  const each2 = part2
+    ? part1 + part3 ? Math.max(0.05, step(10 / weight, 0.05)) : 10 / part2
+    : 0;
+  const rest = 10 - part2 * each2;
+  let total3 = part3 ? rest : 0;
+  if (part1 && part3) {
+    const proportional = (rest * part3) / (part1 + part3);
+    total3 = rest < 0.5 ? proportional : Math.min(rest - 0.25, Math.max(0.25, step(proportional, 0.25)));
+  }
+  return {
+    part1: { count: part1, pointsEach: part1 ? (rest - total3) / part1 : 0 },
+    part2: part2
+      ? { count: part2, ideas: 4, points: [0.1, 0.25, 0.5, 1].map((p) => (p === 1 && !(part1 + part3) ? each2 : round(p * each2, 6))) }
+      : { count: 0, ideas: 0, points: [] },
+    part3: { count: part3, pointsEach: part3 ? total3 / part3 : 0, digits: part3 ? 4 : 0 },
+  };
+}
+
 export function cloneSections(kind) {
+  const meta = sheetMeta(kind);
+  if (meta?.layout === 'custom') return customSections(meta.parts);
   const base = DEFAULT_SECTIONS[kind];
   if (!base) throw new Error('Loại phiếu không hợp lệ: ' + kind);
   return JSON.parse(JSON.stringify(base));

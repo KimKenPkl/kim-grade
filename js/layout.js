@@ -210,28 +210,131 @@ export const SHEET_GROUPS = Object.freeze([
   { id: 'UNT', label: 'UnT' },
 ]);
 
+/** Giới hạn số câu của phiếu tuỳ chỉnh (còn phải vừa một mặt A4). */
+export const CUSTOM_LIMITS = Object.freeze({ part1: 200, part2: 40, part3: 24 });
+
+const CUSTOM_RE = /^tc-(0|[1-9]\d{0,2})-(0|[1-9]\d?)-(0|[1-9]\d?)-a([45])-m([34])$/;
+const CUSTOM_BOTTOM = 273; // phía trên hai mốc dưới
+const CUSTOM_DENSITIES = Object.freeze([
+  { r: 2, scale: 1, dy: 5.6, pitch: { 4: 6.2, 5: 5.6 }, colMin: { 4: 34, 5: 36.4 }, first: 9, num: 6, head: 9.8, gap: 7, dy2: 7.2, gdy: 4.15 },
+  { r: 2, scale: 1, dy: 5, pitch: { 4: 6.2, 5: 5.6 }, colMin: { 4: 34, 5: 36.4 }, first: 9, num: 6, head: 9.8, gap: 6.4, dy2: 6, gdy: 3.8 },
+  { r: 1.6, scale: 0.72, dy: 4.6, pitch: { 4: 5.3, 5: 5.2 }, colMin: { 4: 30, 5: 36 }, first: 8, num: 5.4, head: 7, gap: 5.6, dy2: 5.2, gdy: 3.7 },
+]);
+
+/** Tên loại của phiếu tuỳ chỉnh: cấu hình nằm trọn trong tên nên in, quét, sao lưu dùng chung. */
+export function customKind({ part1 = 0, part2 = 0, part3 = 0, choices = 4, codeDigits = 4 }) {
+  return `tc-${part1}-${part2}-${part3}-a${choices}-m${codeDigits}`;
+}
+
+/** Chọn mật độ và số cột thoáng nhất mà vẫn vừa một mặt A4; null nếu không vừa. */
+function planCustom({ part1, part2, part3, choices }) {
+  for (const d of CUSTOM_DENSITIES) {
+    const maxCols = Math.floor(182 / d.colMin[choices]);
+    const minCols = Math.min(maxCols, part1 <= 12 ? 2 : part1 <= 30 ? 3 : 4);
+    for (let cols = minCols; cols <= maxCols; cols += 1) {
+      const rows = Math.ceil(part1 / cols);
+      let y = 78;
+      let end = y;
+      let y1 = 0;
+      let y2 = 0;
+      let y3 = 0;
+      if (part1) { y1 = y; end = y + d.head + (rows - 1) * d.dy + d.r; y = end + d.gap; }
+      if (part2) { y2 = y; end = y + d.head + (Math.ceil(part2 / 2) - 1) * d.dy2 + d.r; y = end + d.gap; }
+      if (part3) {
+        const groups = Math.ceil(part3 / 6);
+        y3 = y;
+        end = y + 9.7 + groups * 10 * d.gdy + (groups - 1) * 7 + 1.5;
+      }
+      if (end > CUSTOM_BOTTOM) { if (!part1) break; continue; }
+      // Còn chỗ thì giãn dòng Phần I cho dễ tô.
+      const extra = rows > 1 ? Math.min(1.4, (CUSTOM_BOTTOM - end) / (rows - 1)) : 0;
+      const shift = extra * Math.max(0, rows - 1);
+      return { d, cols, rows, dy: d.dy + extra, y1, y2: y2 + shift, y3: y3 + shift };
+    }
+  }
+  return null;
+}
+
+/** Kiểm cấu hình phiếu tuỳ chỉnh. Trả về '' nếu dùng được, ngược lại là câu báo lỗi. */
+export function customSheetError(spec) {
+  const names = { part1: 'I', part2: 'II', part3: 'III' };
+  for (const part of ['part1', 'part2', 'part3']) {
+    const n = spec[part];
+    if (!Number.isInteger(n) || n < 0 || n > CUSTOM_LIMITS[part]) {
+      return `Số câu Phần ${names[part]} phải là số nguyên từ 0 đến ${CUSTOM_LIMITS[part]}.`;
+    }
+  }
+  if (![4, 5].includes(spec.choices)) return 'Phần I chỉ có 4 hoặc 5 lựa chọn.';
+  if (![3, 4].includes(spec.codeDigits)) return 'Mã đề chỉ có 3 hoặc 4 chữ số.';
+  if (spec.part1 + spec.part2 + spec.part3 === 0) return 'Nhập số câu cho ít nhất một phần.';
+  if (planCustom(spec)) return '';
+  for (let n = spec.part1 - 1; n > 0; n -= 1) {
+    if (planCustom({ ...spec, part1: n })) {
+      return `Không vừa một mặt A4. Giữ nguyên Phần II và III thì Phần I tối đa ${n} câu.`;
+    }
+  }
+  return 'Không vừa một mặt A4. Hãy giảm số câu Phần II hoặc Phần III.';
+}
+
+const customCache = new Map();
+
+function customMeta(kind) {
+  if (typeof kind !== 'string') return null;
+  if (customCache.has(kind)) return customCache.get(kind);
+  const m = CUSTOM_RE.exec(kind);
+  if (!m) return null;
+  const [part1, part2, part3, choices, codeDigits] = m.slice(1).map(Number);
+  if (customSheetError({ part1, part2, part3, choices, codeDigits })) return null;
+  const counts = [part1, part2, part3].join(' · ');
+  const meta = Object.freeze({
+    label: `Phiếu tuỳ chỉnh — ${counts}`,
+    short: `Tuỳ chỉnh · ${part1}·${part2}·${part3}`,
+    hint: [
+      part1 && `${part1} trắc nghiệm A–${choices === 5 ? 'E' : 'D'}`,
+      part2 && `${part2} đúng/sai`,
+      part3 && `${part3} trả lời ngắn`,
+      `mã đề ${codeDigits} số`,
+    ].filter(Boolean).join(' · '),
+    desc: counts,
+    name: `Tuỳ chỉnh ${part1}·${part2}·${part3}`,
+    group: 'TC',
+    codeDigits,
+    choices,
+    layout: 'custom',
+    parts: Object.freeze({ part1, part2, part3 }),
+  });
+  customCache.set(kind, meta);
+  return meta;
+}
+
+/** Metadata của mẫu có sẵn hoặc phiếu tuỳ chỉnh; undefined nếu tên không hợp lệ. */
+export function sheetMeta(kind) {
+  return Object.hasOwn(SHEET_KINDS, kind ?? '') ? SHEET_KINDS[kind] : customMeta(kind) ?? undefined;
+}
+
 /** Nhãn ngắn để gắn chip/pill trong danh sách. */
 export function sheetBadge(kind) {
-  return SHEET_KINDS[kind]?.short ?? String(kind ?? '');
+  return sheetMeta(kind)?.short ?? String(kind ?? '');
 }
 
 /** Số cột mã đề của loại phiếu (mặc định 4). */
 export function codeDigitsOf(kind) {
-  return SHEET_KINDS[kind]?.codeDigits ?? 4;
+  return sheetMeta(kind)?.codeDigits ?? 4;
 }
 
 /** Bộ chữ cái Phần I theo loại phiếu: A–D hoặc A–E. */
 export function choicesOf(kind) {
-  return SHEET_KINDS[kind]?.choices === 5 ? LETTERS5 : LETTERS;
+  return sheetMeta(kind)?.choices === 5 ? LETTERS5 : LETTERS;
 }
 
 /**
- * @param {keyof typeof SHEET_KINDS} kind
+ * @param {string} kind tên trong SHEET_KINDS hoặc tên do customKind() tạo
  * @returns {{kind:string,label:string,hint:string,markers:readonly,bubbles:Array,labels:Array}}
  */
 export function buildSheet(kind = '3part') {
-  if (!Object.hasOwn(SHEET_KINDS, kind)) throw new Error('Loại phiếu không hợp lệ: ' + kind);
-  const meta = SHEET_KINDS[kind];
+  const meta = sheetMeta(kind);
+  if (!meta) throw new Error('Loại phiếu không hợp lệ: ' + kind);
+  if (meta.layout === 'custom') return buildCustom(kind, meta);
   if (kind === 'bgd-2025') return buildBgd2025();
   if (meta.layout === 'mc') return buildMc(kind);
   if (meta.layout === 'big3') return buildBig3(kind);
@@ -266,10 +369,7 @@ export function buildSheet(kind = '3part') {
       : `${choiceCount} trắc nghiệm · 4 đúng/sai · 6 trả lời ngắn`,
     { size: 2.5, align: 'center', alpha: 0.72 }
   );
-  label(14, 33, 'Họ và tên: ................................................................', {
-    size: 3.4,
-  });
-  label(14, 39.5, 'Lớp: .......................................', { size: 3.4 });
+  nameLines(label);
 
   // Số báo danh: 8 cột × 10 chữ số
   label(168, 30, 'SỐ BÁO DANH', { size: 2.3, align: 'center', alpha: 0.8 });
@@ -281,12 +381,7 @@ export function buildSheet(kind = '3part') {
 
   const codeColumns = kind === '3part-3code' ? 3 : 4;
   label(80, 30, codeColumns === 3 ? 'MÃ ĐỀ (3 SỐ)' : 'MÃ ĐỀ', { size: 2.3, align: 'center', alpha: 0.8 });
-  if (codeColumns === 3) {
-    DIGITS.forEach((digit, row) => {
-      const y = 33.8 + row * 4.35;
-      for (const x of [60, 142]) label(x, y, digit, { size: 2.1, align: 'right' });
-    });
-  }
+  digitRows(label);
   for (let c = 0; c < codeColumns; c += 1) {
     for (let r = 0; r < DIGITS.length; r += 1) {
       add('code', null, c, DIGITS[r], 66 + c * 7, 33 + r * 4.35);
@@ -304,6 +399,7 @@ export function buildSheet(kind = '3part') {
     const dy = 5.0;
     for (let c = 0; c < cols; c += 1) {
       const x = 14 + c * 47;
+      for (let k = 0; k < 4; k += 1) label(x + 8 + k * 5.6, 86, LETTERS[k], { size: 1.9, align: 'center', alpha: 0.6 });
       for (let r = 0; r < rows; r += 1) {
         const q = c * rows + r;
         const y = y0 + r * dy;
@@ -360,11 +456,7 @@ export function buildSheet(kind = '3part') {
       for (let i = 0; i < 4; i += 1) {
         const x = 42 + i * 38;
         if (q === 0) {
-          label(x + 4.5, 159.4, `${String.fromCharCode(97 + i)})`, {
-            size: 2.3,
-            align: 'center',
-            alpha: 0.7,
-          });
+          ideaHead(label, i, x + 4.5, x + 10.5, 159.2, 2.2);
         }
         add('part2', q, i, TF[0], x + 4.5, y);
         add('part2', q, i, TF[1], x + 10.5, y);
@@ -387,6 +479,7 @@ export function buildSheet(kind = '3part') {
     for (let q = 0; q < 6; q += 1) {
       const bx = 22 + q * 30;
       label(bx + 12.4, 205.4, `Câu ${choiceCount + 5 + q}`, { size: 2.3, align: 'center', alpha: 0.85 });
+      part3Rows(label, bx - 3.5, gy0, gdy);
       for (let d = 0; d < 4; d += 1) {
         const x = bx + d * 6.2;
         for (let r = 0; r < PART3_CHARS.length; r += 1) {
@@ -449,15 +542,40 @@ function buildBgd2025() {
   return { kind: 'bgd-2025', label, hint, markers, bubbles, labels: [], suppressPrintColor: true };
 }
 
+/** Chỗ ghi họ tên và lớp: dòng chấm dừng trước cột số của lưới Mã đề (x = 58). */
+function nameLines(label) {
+  label(14, 33, 'Họ và tên:', { size: 3.4 });
+  label(14, 41, '.'.repeat(45), { size: 3.4 });
+  label(14, 49, `Lớp: ${'.'.repeat(35)}`, { size: 3.4 });
+}
+
+/** Chữ số ở mép trái hai lưới Mã đề và SBD để biết mỗi hàng là số mấy. */
+function digitRows(label) {
+  DIGITS.forEach((digit, row) => {
+    for (const x of [60, 142]) label(x, 33.8 + row * 4.35, digit, { size: 2.1, align: 'right' });
+  });
+}
+
+/** Tên hàng (0–9 và dấu phẩy) ở mép trái một câu Phần III. */
+function part3Rows(label, x, gy0, gdy) {
+  PART3_CHARS.forEach((ch, r) => label(x, gy0 + r * gdy + 0.7, ch, { size: 2, align: 'right', alpha: 0.85 }));
+}
+
+/** Đầu cột một ý Phần II: "a)" rồi Đ, S ngay trên hai ô tô. */
+function ideaHead(label, i, xD, xS, y, size) {
+  label(xD - 3.7, y, `${String.fromCharCode(97 + i)})`, { size, align: 'center', alpha: 0.8 });
+  label(xD, y, TF[0], { size, align: 'center', alpha: 0.65 });
+  label(xS, y, TF[1], { size, align: 'center', alpha: 0.65 });
+}
+
 /**
  * Đầu phiếu chung cho các mẫu mới: tiêu đề, họ tên, lớp, SBD 8 chữ số, mã đề
- * 4 chữ số (cùng vị trí với phiếu 3 phần sẵn có).
+ * 3 hoặc 4 chữ số (cùng vị trí với phiếu 3 phần sẵn có).
  */
-function buildHeader(add, label, title, subtitle) {
+function buildHeader(add, label, title, subtitle, codeDigits = 4) {
   label(105, 20, 'PHIẾU TRẢ LỜI TRẮC NGHIỆM', { size: 4.2, bold: true, align: 'center' });
   label(105, 25.4, subtitle, { size: 2.5, align: 'center', alpha: 0.72 });
-  label(14, 33, 'Họ và tên: ................................................................', { size: 3.4 });
-  label(14, 39.5, 'Lớp: .......................................', { size: 3.4 });
+  nameLines(label);
 
   label(168, 30, 'SỐ BÁO DANH', { size: 2.3, align: 'center', alpha: 0.8 });
   for (let c = 0; c < 8; c += 1) {
@@ -466,8 +584,9 @@ function buildHeader(add, label, title, subtitle) {
     }
   }
 
-  label(80, 30, 'MÃ ĐỀ (4 SỐ)', { size: 2.3, align: 'center', alpha: 0.8 });
-  for (let c = 0; c < 4; c += 1) {
+  digitRows(label);
+  label(66 + (codeDigits - 1) * 3.5, 30, `MÃ ĐỀ (${codeDigits} SỐ)`, { size: 2.3, align: 'center', alpha: 0.8 });
+  for (let c = 0; c < codeDigits; c += 1) {
     for (let r = 0; r < DIGITS.length; r += 1) {
       add('code', null, c, DIGITS[r], 66 + c * 7, 33 + r * 4.35);
     }
@@ -639,11 +758,8 @@ function buildBig3(kind) {
     for (let c = 0; c < cols; c += 1) {
       const x0 = blockX + c * blockPitch;
       for (let i = 0; i < 4; i += 1) {
-        label(x0 + ideaStart + i * ideaPitch + dxD, dense ? 137.8 : 151.6, `${String.fromCharCode(97 + i)})`, {
-          size: dense ? 1.9 : 2.1,
-          align: 'center',
-          alpha: 0.65,
-        });
+        const ix = x0 + ideaStart + i * ideaPitch;
+        ideaHead(label, i, ix + dxD, ix + dxS, dense ? 137.8 : 151.6, dense ? 1.9 : 2.1);
       }
       for (let row = 0; row < rows; row += 1) {
         const q = c * rows + row;
@@ -690,6 +806,7 @@ function buildBig3(kind) {
           align: 'center',
           alpha: 0.85,
         });
+        part3Rows(label, bx - 2.8, gy0, gdy);
         for (let d = 0; d < 4; d += 1) {
           const x = bx + d * 6.2;
           for (let r = 0; r < PART3_CHARS.length; r += 1) {
@@ -707,5 +824,81 @@ function buildBig3(kind) {
     }
   }
 
+  return { kind, label: meta.label, hint: meta.hint, markers: MARKERS, bubbles, labels };
+}
+
+/** Phiếu tuỳ chỉnh: vị trí mọi ô suy ra từ planCustom nên cùng tên luôn cho cùng bố cục. */
+function buildCustom(kind, meta) {
+  const { part1: p1, part2: p2, part3: p3 } = meta.parts;
+  const { d, cols, rows, dy, y1, y2, y3 } = planCustom({ ...meta.parts, choices: meta.choices });
+  const letters = meta.choices === 5 ? LETTERS5 : LETTERS;
+  const pitch = d.pitch[meta.choices];
+  const roomy = d.scale === 1;
+  const bubbles = [];
+  const labels = [];
+  const add = (section, q, slot, char, x, y, r = BUBBLE.r, sampleScale = 1) => {
+    const b = { section, q, slot, char, x, y, r };
+    if (sampleScale !== 1) b.sampleScale = sampleScale;
+    bubbles.push(b);
+  };
+  const label = (x, y, text, o = {}) =>
+    labels.push({ x, y, text, size: o.size ?? 3, bold: !!o.bold, align: o.align ?? 'left', alpha: o.alpha ?? 1 });
+
+  buildHeader(add, label, meta.name, meta.hint, meta.codeDigits);
+  const heading = (y, text, hint) => {
+    label(14, y, text, { size: 3, bold: true });
+    if (roomy) label(14, y + 3.6, hint, { size: 2.2, alpha: 0.7 });
+  };
+
+  if (p1) {
+    heading(y1, `PHẦN I. TRẮC NGHIỆM — ${p1} câu`, 'Mỗi câu tô kín một ô.');
+    const y0 = y1 + d.head;
+    const colW = 182 / cols;
+    const baseX = 14 + (colW - (d.first + (letters.length - 1) * pitch + d.r)) / 2;
+    for (let q = 0; q < p1; q += 1) {
+      const row = q % rows;
+      const x = baseX + Math.floor(q / rows) * colW;
+      const y = y0 + row * dy;
+      if (row === 0) {
+        letters.forEach((ch, k) => label(x + d.first + k * pitch, y0 - 3.1, ch, { size: 2, align: 'center', alpha: 0.65 }));
+      }
+      label(x + d.num, y + 0.8, String(q + 1), { size: roomy ? 2.4 : 2.1, align: 'right', alpha: 0.9 });
+      letters.forEach((ch, k) => add('part1', q, 0, ch, x + d.first + k * pitch, y, d.r, d.scale));
+    }
+  }
+
+  if (p2) {
+    heading(y2, `PHẦN II. ĐÚNG / SAI — ${p2} câu`, 'Mỗi câu 4 ý a–d. Đ = Đúng, S = Sai.');
+    const y0 = y2 + d.head;
+    const perCol = Math.ceil(p2 / 2);
+    for (let q = 0; q < p2; q += 1) {
+      const row = q % perCol;
+      const x0 = 24 + Math.floor(q / perCol) * 88;
+      const y = y0 + row * d.dy2;
+      label(x0, y + 0.8, `Câu ${p1 + 1 + q}`, { size: 2.2 });
+      for (let i = 0; i < 4; i += 1) {
+        const xD = x0 + 16.5 + i * 15;
+        if (row === 0) ideaHead(label, i, xD, xD + 6, y0 - 3.1, 2);
+        add('part2', q, i, TF[0], xD, y, d.r, d.scale);
+        add('part2', q, i, TF[1], xD + 6, y, d.r, d.scale);
+      }
+    }
+  }
+
+  if (p3) {
+    label(14, y3, `PHẦN III. TRẢ LỜI NGẮN — ${p3} câu`, { size: 3, bold: true });
+    label(14, y3 + 3.6, 'Ghi kết quả vào 4 cột; dùng hàng "," cho dấu thập phân.', { size: 2.2, alpha: 0.7 });
+    for (let q = 0; q < p3; q += 1) {
+      const gy0 = y3 + 9.7 + Math.floor(q / 6) * (10 * d.gdy + 7);
+      const bx = 22 + (q % 6) * 29.8;
+      label(bx + 9.3, gy0 - 2.4, `Câu ${p1 + p2 + 1 + q}`, { size: 2.1, align: 'center', alpha: 0.85 });
+      part3Rows(label, bx - 2.8, gy0, d.gdy);
+      for (let s = 0; s < 4; s += 1) {
+        PART3_CHARS.forEach((ch, r) => add('part3', q, s, ch, bx + s * 6.2, gy0 + r * d.gdy, 1.5, 0.7));
+      }
+    }
+  }
+
+  label(105, 282, 'Tô kín ô, tẩy sạch nếu đổi đáp án. Không gấp phiếu.', { size: 2.3, align: 'center', alpha: 0.7 });
   return { kind, label: meta.label, hint: meta.hint, markers: MARKERS, bubbles, labels };
 }

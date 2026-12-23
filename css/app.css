@@ -4194,6 +4194,22 @@ dialog.kg-tnm .kg-form-error { margin: 0; padding: 0 2px; color: #a12413; font-s
 dialog.kg-tnm .kg-reference-note { margin: 8px 0 0; font-size: 12px; }
 dialog.kg-tnm .kg-reference { color: #cc4a00; }
 
+.kg-custom-prev {
+  width: min(100%, 420px); aspect-ratio: 210 / 297; margin: 0 auto; overflow: hidden;
+  border: 1px solid #d2d2d8; border-radius: 8px; background: #fff;
+}
+.kg-custom-prev[hidden] { display: none; }
+.kg-custom-prev svg { display: block; width: 100%; height: 100%; }
+.kg-custom-btns {
+  position: sticky; bottom: 0; display: flex; gap: 10px; margin: 0 -14px -20px;
+  padding: 10px 14px calc(12px + env(safe-area-inset-bottom, 0px)); background: #f1f1f3;
+}
+.kg-custom-btns .btn { flex: none; min-height: 50px; }
+:root[data-theme="dark"] .kg-custom-btns { background: var(--paper); }
+.kg-answer-grid.is-five { grid-template-columns: repeat(auto-fit, minmax(min(100%, 306px), 1fr)); }
+.kg-answer-grid.is-five .kg-choices { gap: 2px; }
+.kg-answer-grid.is-five .kg-choice { width: 44px; height: 44px; }
+
 @media (max-width: 560px) {
   dialog.kg-tnm { width: 100%; max-width: none; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; }
   .kg-pick-prev { height: 132px; }

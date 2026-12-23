@@ -5,11 +5,15 @@ import {
   BGD_2025_CAPACITY,
   BGD_2025_PDF,
   BGD_2025_PREVIEW,
+  CUSTOM_LIMITS,
   SHEET_GROUPS,
   SHEET_KINDS,
   choicesOf,
   codeDigitsOf,
+  customKind,
+  customSheetError,
   sheetBadge,
+  sheetMeta,
 } from '../layout.js';
 import { importAnswerKeys, importCentralKeys, CENTRAL_PART_RANGES, isCentralKeySheet, normalizePart2Key, normalizeWaiverCell } from '../key-import.js';
 import { readXlsx, writeXlsx } from '../xlsx.js';
@@ -237,23 +241,32 @@ const previewFor = (kind) =>
     ? el('img', { src: BGD_2025_PREVIEW, alt: '', loading: 'lazy' })
     : el('div', { class: 'kg-prev-svg', html: sheetSVG(kind, { showFooter: false }) });
 
-const partsLine = (sections) =>
-  'Phần ' +
-  ['part1', 'part2', 'part3']
-    .filter((part) => part === 'part1' || sections[part].count > 0)
-    .map((part) => `${PART_LABEL[part]} ${sections[part].count}`)
-    .join(' · ') +
-  ' câu';
+const partsLine = (sections) => {
+  const used = Object.keys(PART_LABEL).filter((part) => sections[part].count > 0);
+  return used.length
+    ? `Phần ${used.map((part) => `${PART_LABEL[part]} ${sections[part].count}`).join(' · ')} câu`
+    : 'Chưa bật phần nào';
+};
 
+const CUSTOM_TAB = Object.freeze({ id: 'TC', label: 'Tuỳ chỉnh' });
+const isCustom = (kind) => sheetMeta(kind)?.layout === 'custom';
+
+/** sheetKind: tên mẫu phiếu, hoặc 'custom' để mở thẳng màn tự chọn số câu. */
 export function openExamEditor(examId = null, onSaved = () => {}, sheetKind = null) {
   if (examId) return openAnswerEditor(examId, onSaved);
-  const explicitKind = Object.hasOwn(SHEET_KINDS, sheetKind) ? sheetKind : null;
+  const explicitKind = sheetMeta(sheetKind) ? sheetKind : null;
   let currentKind = explicitKind || 'bgd-2025';
   let prevKind = currentKind;
   let picked = true;
-  let pickGroup = SHEET_KINDS[currentKind].group;
+  let pickGroup = sheetKind === 'custom' ? CUSTOM_TAB.id : sheetMeta(currentKind).group;
   let pickDigits = codeDigitsOf(currentKind);
-  let pickChoices = SHEET_KINDS[currentKind].choices === 5 ? 5 : 4;
+  let pickChoices = choicesOf(currentKind).length;
+  const custom = {
+    part1: 50, part2: 4, part3: 6, choices: 4, codeDigits: 4,
+    ...(isCustom(currentKind)
+      ? { ...sheetMeta(currentKind).parts, choices: pickChoices, codeDigits: pickDigits }
+      : {}),
+  };
 
   // Giữ giá trị người dùng đã nhập khi chuyển qua lại giữa hai màn.
   const nameInput = el('input', { type: 'text', maxlength: 120, placeholder: 'Thi thử THPT lần 1', autocomplete: 'off' });
@@ -282,15 +295,16 @@ export function openExamEditor(examId = null, onSaved = () => {}, sheetKind = nu
     title.textContent = 'Chọn mẫu phiếu';
     back.setAttribute('aria-label', 'Đóng');
     back.onclick = () => dialog.close();
+    const isTc = pickGroup === CUSTOM_TAB.id;
     const itemsOf = () => Object.entries(SHEET_KINDS).filter(([k]) => SHEET_KINDS[k].group === pickGroup);
     const hasDigits = (d) => itemsOf().some(([k]) => codeDigitsOf(k) === d);
     const hasChoices = (c) => itemsOf().some(([k]) => (SHEET_KINDS[k].choices === 5 ? 5 : 4) === c);
-    if (!hasDigits(pickDigits)) pickDigits = hasDigits(4) ? 4 : 3;
-    if (!hasChoices(pickChoices)) pickChoices = hasChoices(4) ? 4 : 5;
+    if (!isTc && !hasDigits(pickDigits)) pickDigits = hasDigits(4) ? 4 : 3;
+    if (!isTc && !hasChoices(pickChoices)) pickChoices = hasChoices(4) ? 4 : 5;
     const items = itemsOf().filter(([k]) => codeDigitsOf(k) === pickDigits && (SHEET_KINDS[k].choices === 5 ? 5 : 4) === pickChoices);
 
     const tabs = el('div', { class: 'kg-pick-tabs', role: 'tablist', 'aria-label': 'Nhóm mẫu phiếu' },
-      ...SHEET_GROUPS.map((g) => el('button', {
+      ...[...SHEET_GROUPS, CUSTOM_TAB].map((g) => el('button', {
         type: 'button', role: 'tab', class: 'kg-pick-tab',
         'aria-selected': String(g.id === pickGroup),
         text: g.label,
@@ -321,11 +335,67 @@ export function openExamEditor(examId = null, onSaved = () => {}, sheetKind = nu
     )));
 
     head.replaceChildren(bar, tabs);
+    if (isTc) {
+      showCustom(seg);
+      return;
+    }
     host.replaceChildren(el('div', { class: 'kg-pick' },
       el('div', { class: 'kg-pick-filters' },
         seg('MÃ ĐỀ', [[3, '3 số'], [4, '4 số']], pickDigits, hasDigits, (v) => { pickDigits = v; showPicker(); }),
         seg('ĐÁP ÁN', [[4, '4'], [5, '5']], pickChoices, hasChoices, (v) => { pickChoices = v; showPicker(); })),
       grid));
+  }
+
+  /** Tự chọn số câu từng phần; bố cục và ảnh xem trước dựng lại ngay khi đổi. */
+  function showCustom(seg) {
+    const names = { part1: 'Trắc nghiệm', part2: 'Đúng / Sai', part3: 'Trả lời ngắn' };
+    const error = el('p', { class: 'kg-form-error', role: 'alert' });
+    const hint = el('small', { class: 'kg-setup-hint', role: 'status' });
+    const preview = el('div', { class: 'kg-custom-prev', role: 'img', 'aria-label': 'Xem trước phiếu tuỳ chỉnh' });
+    const print = el('button', {
+      type: 'button', class: 'btn', text: 'In thử',
+      onclick: () => openSheetCustomizer({ sheetKind: customKind(custom) }),
+    });
+    const use = el('button', {
+      type: 'button', class: 'kg-tnm-primary', text: 'Dùng phiếu này',
+      onclick: () => {
+        // Chấm tập trung chỉ chạy với phiếu gốc Bộ GDĐT.
+        central.checked = false;
+        picked = true;
+        currentKind = prevKind = customKind(custom);
+        showSetup();
+      },
+    });
+    const refresh = () => {
+      const message = customSheetError(custom);
+      error.textContent = message;
+      use.disabled = print.disabled = !!message;
+      preview.hidden = !!message;
+      hint.textContent = message ? '' : sheetMeta(customKind(custom)).hint;
+      if (!message) preview.innerHTML = sheetSVG(customKind(custom), { showFooter: false });
+    };
+    const rows = Object.keys(PART_LABEL).map((part) => {
+      const input = el('input', {
+        type: 'number', class: 'kg-prow-num', inputmode: 'numeric', min: 0, max: CUSTOM_LIMITS[part], step: 1,
+        value: custom[part], 'aria-label': `Số câu Phần ${PART_LABEL[part]}`,
+      });
+      input.addEventListener('input', () => {
+        custom[part] = input.value.trim() === '' && !input.validity.badInput ? 0 : input.valueAsNumber;
+        refresh();
+      });
+      return el('label', { class: 'kg-prow' },
+        el('b', { text: `Phần ${PART_LABEL[part]} · ${names[part]}` }),
+        el('span', { class: 'kg-prow-val' }, input, el('span', { text: 'câu' })));
+    });
+    host.replaceChildren(el('div', { class: 'kg-pick' },
+      el('div', { class: 'kg-pick-filters' },
+        seg('MÃ ĐỀ', [[3, '3 số'], [4, '4 số']], custom.codeDigits, () => true, (v) => { custom.codeDigits = v; showPicker(); }),
+        seg('ĐÁP ÁN PHẦN I', [[4, 'A–D'], [5, 'A–E']], custom.choices, () => true, (v) => { custom.choices = v; showPicker(); })),
+      el('section', { class: 'kg-setup-card' }, ...rows,
+        el('small', { class: 'kg-setup-hint', text: 'Để 0 nếu không dùng phần đó. Phiếu luôn nằm gọn trong một mặt A4.' })),
+      error, hint, preview,
+      el('div', { class: 'kg-custom-btns' }, print, use)));
+    refresh();
   }
 
   function showSetup() {
@@ -335,7 +405,7 @@ export function openExamEditor(examId = null, onSaved = () => {}, sheetKind = nu
     head.replaceChildren(bar);
 
     const kind = currentKind;
-    const meta = SHEET_KINDS[kind];
+    const meta = sheetMeta(kind);
     const digits = codeDigitsOf(kind);
     const choiceCount = meta.choices === 5 ? 5 : 4;
     const defaults = cloneSections(kind);
@@ -371,7 +441,7 @@ export function openExamEditor(examId = null, onSaved = () => {}, sheetKind = nu
     const partRows = [];
     const scoreParts = el('div', { class: 'kg-score-parts' });
     const totalOut = el('output', { class: 'kg-prow-total-out' });
-    const parts = ['part1', 'part2', 'part3'].filter((part) => part === 'part1' || defaults[part].count > 0);
+    const parts = Object.keys(PART_LABEL).filter((part) => defaults[part].count > 0);
 
     function currentSections() {
       const sec = cloneSections(kind);
@@ -548,7 +618,7 @@ export function openExamEditor(examId = null, onSaved = () => {}, sheetKind = nu
       if (currentKind !== 'bgd-2025') prevKind = currentKind;
       currentKind = 'bgd-2025';
     } else {
-      currentKind = Object.hasOwn(SHEET_KINDS, prevKind) ? prevKind : 'bgd-2025';
+      currentKind = sheetMeta(prevKind) ? prevKind : 'bgd-2025';
     }
     if (head.querySelector('.kg-pick-tabs')) showPicker();
     else showSetup();
@@ -581,7 +651,9 @@ function openAnswerEditor(examId, onSaved) {
   const kindSelect = el(
     'select',
     { disabled: hasResults || isCentralExam },
-    ...Object.entries(SHEETS).map(([value, text]) => el('option', { value, text }))
+    ...Object.entries(SHEETS).map(([value, text]) => el('option', { value, text })),
+    // Phiếu tuỳ chỉnh không có trong danh sách mẫu sẵn.
+    ...(SHEETS[draft.sheetKind] ? [] : [el('option', { value: draft.sheetKind, text: sheetMeta(draft.sheetKind)?.label ?? sheetBadge(draft.sheetKind) })])
   );
   kindSelect.value = draft.sheetKind;
 
@@ -594,7 +666,7 @@ function openAnswerEditor(examId, onSaved) {
       codeHint.textContent = 'Mã đề 4 chữ số, 2 chữ số đầu là mã môn (01, 02…). Không giới hạn số mã đề; mỗi mã có bộ câu riêng.';
       return;
     }
-    const official = draft.sheetKind === 'bgd-2025';
+    const official = draft.sheetKind === 'bgd-2025' || (isCustom(draft.sheetKind) && codeDigitsOf(draft.sheetKind) === 4);
     const threeDigits = codeDigitsOf(draft.sheetKind) === 3;
     codesInput.placeholder = official ? '0101, 0102' : threeDigits ? '007, 101' : '101, 102';
     codeHint.textContent = official
@@ -978,14 +1050,15 @@ function openAnswerEditor(examId, onSaved) {
     const s = draft.sections;
 
     if (s.part1.count) {
+      const letters = choicesOf(draft.sheetKind);
       const sec = el('div', { class: 'key-block' });
       sec.append(el('div', { class: 'key-block-head' }, el('h4', { text: 'Phần I — Trắc nghiệm' }), el('span', { class: 'muted', text: `${s.part1.count} câu` })),
         el('p', { class: 'muted small', text: 'A|B: chấp nhận A, B hoặc cả A và B. *: sai đề, cho đủ điểm kể cả bỏ trống.' }));
-      const grid = el('div', { class: typed.checked ? 'key-grid' : 'kg-answer-grid' });
+      const grid = el('div', { class: typed.checked ? 'key-grid' : `kg-answer-grid${letters.length === 5 ? ' is-five' : ''}` });
       for (let q = 0; q < s.part1.count; q += 1) {
         if (!typed.checked) {
           grid.append(el('div', { class: 'kg-answer-row' }, el('span', { text: String(q + 1) }),
-            choiceRow(`Phần I, câu ${q + 1}`, ['A', 'B', 'C', 'D', '*'], () => key.part1[q] || '', (v) => { key.part1[q] = v; }, true)));
+            choiceRow(`Phần I, câu ${q + 1}`, [...letters, '*'], () => key.part1[q] || '', (v) => { key.part1[q] = v; }, true)));
           continue;
         }
         const cell = el('label', { class: 'key-cell' });
@@ -1178,9 +1251,10 @@ function openAnswerEditor(examId, onSaved) {
           codesInput.focus();
           return;
         }
-        if (draft.sheetKind === 'bgd-2025' && codes.some((code) => !/^\d{4}$/.test(code))) {
+        if ((draft.sheetKind === 'bgd-2025' || (isCustom(draft.sheetKind) && codeDigitsOf(draft.sheetKind) === 4))
+          && codes.some((code) => !/^\d{4}$/.test(code))) {
           options.open = true;
-          editorStatus.textContent = 'Mã đề của phiếu gốc Bộ GDĐT phải có đúng 4 chữ số (ví dụ 0101).';
+          editorStatus.textContent = 'Mã đề của phiếu này phải có đúng 4 chữ số (ví dụ 0101).';
           codesInput.focus();
           return;
         }
@@ -1213,7 +1287,7 @@ function openAnswerEditor(examId, onSaved) {
           ...draft,
           name,
           className: classInput.value.trim(),
-          sheetKind: kindSelect.value,
+          sheetKind: draft.sheetKind,
           tolerance: Math.max(0, Number(tolInput.value) || 0),
           codes,
           keys,
@@ -1290,7 +1364,7 @@ export function renderExams(root, ctx, menu = null) {
             el('small', {
               text: isCentral
                 ? `Chấm tập trung · ${(exam.codes || []).length} mã · ${subjects} môn`
-                : SHEETS[exam.sheetKind] || sheetBadge(exam.sheetKind),
+                : sheetMeta(exam.sheetKind)?.label ?? sheetBadge(exam.sheetKind),
             })),
           el('span', { class: 'kg-exam-meta', text: exam.className || 'Trống' }, el('small', { text: fmtDate(exam.createdAt) })),
           el('span', { class: 'kg-exam-meta', text: isCentral ? 'Số môn' : 'Số câu' }, el('strong', { text: isCentral ? subjects : total }))),

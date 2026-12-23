@@ -1984,6 +1984,150 @@ test('Nhân bản kỳ thi: bản sao độc lập, không mang id/ngày tạo g
   assert.equal(duplicateExamRecord(null).name, 'Chưa đặt tên bài (bản sao)');
 });
 
+const { customKind, customSheetError, sheetMeta } = await import('../js/layout.js');
+
+test('Phiếu tuỳ chỉnh: dựng theo tên tc-..., thang điểm 10 và đọc lại trọn vòng', () => {
+  const kind = customKind({ part1: 18, part2: 4, part3: 6, choices: 4, codeDigits: 4 });
+  assert.equal(kind, 'tc-18-4-6-a4-m4');
+  assert.equal(customSheetError({ part1: 18, part2: 4, part3: 6, choices: 4, codeDigits: 4 }), '');
+  assert.ok(
+    customSheetError({ part1: 200, part2: 40, part3: 24, choices: 5, codeDigits: 4 }).includes('Không vừa một mặt A4')
+  );
+  const meta = sheetMeta(kind);
+  assert.equal(meta.layout, 'custom');
+  assert.equal(meta.group, 'TC');
+  const sheet = buildSheet(kind);
+  assert.equal(sheet.bubbles.filter((b) => b.section === 'part1').length, 72);
+  assert.equal(sheet.bubbles.filter((b) => b.section === 'part2').length, 32);
+  assert.equal(sheet.bubbles.filter((b) => b.section === 'part3').length, 264);
+  assert.equal(totalMax({ sections: cloneSections(kind) }), 10);
+  const marks = {
+    sbd: '00123456',
+    code: '0101',
+    part1: Array.from({ length: 18 }, (_, i) => 'ABCD'[i % 4]),
+    part2: Array(4).fill('ĐSĐS'),
+    part3: ['1,5', '12', '0,25', '7', '100', '3,14'],
+  };
+  const r = decodeSheet(renderSheetImage(kind, marks, { pxPerMm: 4 }), sheet, { maxWidth: 1600 });
+  assert.equal(r.sbd, '00123456');
+  assert.equal(r.code, '0101');
+  assert.deepEqual(r.answers.part1, marks.part1);
+  assert.deepEqual(r.answers.part2.map((x) => x.join('')), marks.part2);
+  assert.deepEqual(r.answers.part3, marks.part3);
+  assert.equal(r.flags.length, 0);
+});
+
+/** Nhân độ sáng từng điểm theo light(x, y), x và y chạy 0..1. */
+function shade(image, light) {
+  for (let y = 0; y < image.height; y += 1) {
+    for (let x = 0; x < image.width; x += 1) {
+      const i = (y * image.width + x) * 4;
+      const v = image.data[i] * light(x / image.width, y / image.height);
+      image.data[i] = v;
+      image.data[i + 1] = v;
+      image.data[i + 2] = v;
+    }
+  }
+  return image;
+}
+
+test('Đầu phiếu: chỗ ghi họ tên và lớp không đè lên lưới mã đề', () => {
+  for (const kind of ['3part', '120q', 'mc-40-5', 'tc-50-4-6-a4-m4', 'tc-40-2-0-a5-m3']) {
+    const dotted = buildSheet(kind).labels.filter((l) => l.text.includes('.....') && l.y < 60);
+    assert.equal(dotted.length, 2, kind);
+    // Dấu chấm Arial rộng 0,278 cỡ chữ; chữ khác lấy dư 0,7.
+    for (const l of dotted) {
+      const width = [...l.text].reduce((sum, ch) => sum + (ch === '.' || ch === ' ' ? 0.278 : 0.7) * l.size, 0);
+      assert.ok(l.x + width < 58.5, kind + ': dòng chấm tới x = ' + (l.x + width).toFixed(1));
+    }
+  }
+});
+
+test('OMR: ánh sáng lệch mạnh và mép bóng đổ không làm sai đáp án', () => {
+  const lights = {
+    ngang: (x) => 0.6 + 0.35 * x,
+    doc: (x, y) => 0.5 + 0.5 * y,
+    cheo: (x, y) => 0.4 + 0.3 * (x + y),
+    'bóng góc': (x, y) => (x + y < 0.6 ? 0.5 : 1),
+  };
+  const part1 = Array.from({ length: 18 }, (_, i) => (i % 4 === 3 ? '' : 'ABCD'[(i * 7) % 4]));
+  for (const [name, light] of Object.entries(lights)) {
+    for (const rotateDeg of [0, 2]) {
+      const image = shade(renderSheetImage('3part', { sbd: '12345678', code: '0123', part1 }, { pxPerMm: 5, rotateDeg }), light);
+      const r = decodeSheet(image, buildSheet('3part'), { maxWidth: 1100 });
+      assert.deepEqual(r.answers.part1, part1, name + ' xoay ' + rotateDeg);
+    }
+  }
+});
+
+test('OMR: ô tô bị loá gần hết không bao giờ mất đáp án im lặng', () => {
+  const sheet = buildSheet('3part');
+  const P = 5;
+  const M = 24;
+  const part1 = Array.from({ length: 18 }, (_, i) => (i % 5 === 4 ? '' : 'ABCD'[i % 4]));
+  const image = renderSheetImage('3part', { sbd: '12345678', code: '0123', part1 }, { pxPerMm: P, marginPx: M });
+  shade(image, () => 225 / 255);
+  // 85% bề ngang mỗi ô đã tô bị loá gần bằng màu giấy, chỉ còn một vệt chì ở mép phải.
+  for (const b of sheet.bubbles) {
+    if (b.section !== 'part1' || part1[b.q] !== b.char) continue;
+    const r = b.r + 0.3;
+    for (let y = -r; y <= r; y += 1 / P) {
+      for (let x = -r; x <= r; x += 1 / P) {
+        if (x * x + y * y > r * r) continue;
+        const i = (Math.floor((b.y + y) * P + M) * image.width + Math.floor((b.x + x) * P + M)) * 4;
+        const v = (x + r) / (2 * r) < 0.85 ? 219 : 100;
+        image.data[i] = v;
+        image.data[i + 1] = v;
+        image.data[i + 2] = v;
+      }
+    }
+  }
+  const r = decodeSheet(image, sheet, { maxWidth: 1100 });
+  const flagged = new Set(r.flags.map((f) => f.key));
+  part1.forEach((want, q) => {
+    const got = r.answers.part1[q] || '';
+    if (got !== want) assert.ok(!got && flagged.has('part1|' + q + '|0'), 'câu ' + (q + 1) + ': đọc "' + got + '", đúng "' + want + '"');
+  });
+});
+
+test('Phiếu tuỳ chỉnh: 5 lựa chọn, thiếu phần, mã 3 số và cấu hình hỏng', () => {
+  const cases = [
+    { part1: 40, part2: 2, part3: 0, choices: 5, codeDigits: 3 },
+    { part1: 0, part2: 2, part3: 8, choices: 4, codeDigits: 4 },
+    { part1: 120, part2: 0, part3: 0, choices: 5, codeDigits: 4 },
+  ];
+  for (const spec of cases) {
+    assert.equal(customSheetError(spec), '');
+    const kind = customKind(spec);
+    const marks = {
+      sbd: '00123456',
+      code: '0123'.slice(0, spec.codeDigits),
+      part1: Array.from({ length: spec.part1 }, (_, i) => 'ABCDE'[i % spec.choices]),
+      part2: Array(spec.part2).fill('ĐSSĐ'),
+      part3: Array.from({ length: spec.part3 }, (_, i) => String(i + 1)),
+    };
+    const r = decodeSheet(renderSheetImage(kind, marks, { pxPerMm: 5, rotateDeg: 1.5 }), buildSheet(kind), { maxWidth: 1600 });
+    assert.equal(r.sbd, marks.sbd, kind);
+    assert.equal(r.code, marks.code, kind);
+    assert.deepEqual(r.answers.part1 || [], marks.part1, kind);
+    assert.deepEqual((r.answers.part2 || []).map((x) => x.join('')), marks.part2, kind);
+    assert.deepEqual(r.answers.part3 || [], marks.part3, kind);
+    assert.equal(totalMax({ sections: cloneSections(kind) }), 10, kind);
+  }
+  for (const bad of ['tc-0-0-0-a4-m4', 'tc-999-0-0-a4-m4', 'tc-10-0-0-a6-m4', 'tc-010-0-0-a4-m4', '__proto__', null]) {
+    assert.equal(sheetMeta(bad), undefined, String(bad));
+  }
+});
+
+test('Phiếu tuỳ chỉnh: cả ba phần luôn có điểm khi Phần II chiếm gần hết thang 10', () => {
+  for (const kind of ['tc-1-28-1-a4-m4', 'tc-1-39-1-a5-m3', 'tc-2-39-2-a4-m4']) {
+    const sections = cloneSections(kind);
+    assert.ok(sections.part1.pointsEach > 0, kind);
+    assert.ok(sections.part3.pointsEach > 0, kind);
+    assert.equal(totalMax({ sections }), 10, kind);
+  }
+});
+
 console.log(`\n${passed} test đạt, ${failures.length} lỗi`);
 if (failures.length) {
   for (const f of failures) {

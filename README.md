@@ -2,7 +2,7 @@
 
 `copyright@kimkenpkl`
 
-**[Tải KIM Grade cho Android (.apk)](https://github.com/KimKenPkl/kim-grade-app/releases/download/v1.3.0/kim-grade-1.3.apk)** — Android 8.0 trở lên. Có thể dùng web nếu không muốn cài. Tệp APK 1.3 (thêm phiếu QM/UnT, mã đề 4 số, tự nhận 4 góc phiếu, giao diện tối) được lưu ở release của repo `kim-grade-app`; mã nguồn và bản web chính thức nằm ở repo `kim-grade` này.
+**[Tải KIM Grade 1.5 cho Android (.apk)](https://github.com/KimKenPkl/kim-grade-app/releases/download/v1.5.0/kim-grade-1.5.apk)** — Android 8.0 trở lên. Bản 1.5 có phiếu tuỳ chỉnh, cảnh báo chói sáng khi quét và lưu điểm cùng ảnh phiếu trong một giao dịch. Có thể dùng web nếu không muốn cài.
 
 **[Mở KIM Grade](https://kimkenpkl.github.io/kim-grade/)** → **Kiểm tra** → **Tạo bài mới** (dấu +) → chọn loại phiếu và nhập Excel SmartTest / YoungMix (`.xlsx`) hoặc nhập đáp án bằng tay → lưu đáp án → **Chấm bài** → **Bảng điểm** để tải Excel/CSV hoặc xem tổng hợp.
 
@@ -76,6 +76,8 @@ Mẹo để đọc chính xác: nền sáng đều, chụp từ trên xuống th
 **Phiếu mã đề 3 số:** Khi tạo bài, chọn **Phiếu 3 phần — mã đề 3 số (18/4/6)**. Phiếu có ba cột tô mã đề và giữ số 0 ở đầu (ví dụ `007`). Không dùng mẫu này thay cho phiếu gốc Bộ GDĐT mã 4 số hoặc chế độ Limited.
 
 **Chỉnh phiếu tô:** Mở **Kiểm tra → Mẫu phiếu**, hoặc **Thao tác → Chỉnh phiếu** trên bài dùng mẫu KIM Grade. Có thể sửa hai dòng đầu, xem trước và in A4 hoặc lưu PDF qua hộp thoại in. Các ô tô và mốc định vị không đổi; mẫu Bộ GDĐT vẫn dùng PDF gốc.
+
+**Phiếu tuỳ chỉnh số câu:** Trong **Tạo bài mới → Tuỳ chỉnh**, chọn số câu từng phần (nhập `0` để bỏ phần đó), A–D hoặc A–E và mã đề 3 hoặc 4 số. Xem trước hoặc in thử trước khi tạo bài. Ứng dụng chỉ nhận cấu hình vừa một mặt A4. Thang điểm mặc định là 10 và có thể chỉnh trước khi chấm.
 
 ### Chấm tập trung (Limited)
 

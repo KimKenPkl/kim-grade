@@ -2,7 +2,7 @@
  * Trạng thái ứng dụng: nạp/ghi IndexedDB, không có tài khoản, không có máy chủ.
  */
 
-import { dbAll, dbGet, dbPut, dbDel, dbBulkPut, dbClearAll, dbSaveExamAndResults, STORES } from './store.js';
+import { dbAll, dbGet, dbPut, dbDel, dbBulkPut, dbClearAll, dbSaveExamAndResults, dbSaveResultAndPhoto, STORES } from './store.js';
 import { gradeResult } from './grader.js';
 
 export const uid = (prefix = 'x') =>
@@ -201,7 +201,7 @@ export async function deleteExam(examId) {
 }
 
 /** Thêm hoặc thay thế bài theo (examId, sbd). Trả về { record, replaced }. */
-export async function upsertResult(result) {
+export async function upsertResult(result, { scanPhoto } = {}) {
   const existing =
     result.sbd && result.examId
       ? state.results.find((r) => r.examId === result.examId && String(r.sbd) === String(result.sbd))
@@ -215,7 +215,13 @@ export async function upsertResult(result) {
     updatedAt: now,
   };
 
-  await dbPut(STORES.results, record);
+  if (scanPhoto !== undefined) {
+    const photo = scanPhoto ? { ...scanPhoto, id: uid('photo') } : null;
+    record.photoId = photo?.id ?? null;
+    await dbSaveResultAndPhoto(record, photo, existing?.photoId);
+  } else {
+    await dbPut(STORES.results, record);
+  }
   if (existing) {
     const i = state.results.findIndex((r) => r.id === existing.id);
     if (i >= 0) state.results[i] = record;

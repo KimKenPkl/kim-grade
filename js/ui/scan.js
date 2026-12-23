@@ -1,5 +1,5 @@
 import { el, icon, openModal, closeModal, confirmDialog, toast, emptyState, fmtNum, photoWithFlags } from './common.js';
-import { state, examById, studentBySbd, upsertResult, savePhoto, removePhoto, setActiveExam, uid, DEFAULT_SETTINGS } from '../state.js';
+import { state, examById, studentBySbd, upsertResult, setActiveExam, uid, DEFAULT_SETTINGS } from '../state.js';
 import { buildSheet, sheetBadge, codeDigitsOf, choicesOf } from '../layout.js';
 import { decodeSheet } from '../omr.js';
 import { detectPaperQuad, warpQuad } from '../docscan.js';
@@ -197,9 +197,8 @@ async function persistResult(exam, item, { sbd, code, answers, source }) {
   const student = studentBySbd(sbd);
   const existing = state.results.find((r) => r.examId === exam.id && String(r.sbd) === String(sbd));
 
-  let photoId = null;
-  if (item.previewBlob) {
-    const photo = await savePhoto({
+  const scanPhoto = item.previewBlob
+    ? {
       examId: exam.id,
       sbd,
       blob: item.previewBlob,
@@ -207,9 +206,8 @@ async function persistResult(exam, item, { sbd, code, answers, source }) {
       h: item.height,
       mime: 'image/jpeg',
       createdAt: new Date().toISOString(),
-    });
-    photoId = photo.id;
-  }
+    }
+    : null;
 
   await upsertResult({
     examId: exam.id,
@@ -224,21 +222,17 @@ async function persistResult(exam, item, { sbd, code, answers, source }) {
     detail: graded ? graded.detail : null,
     correct: graded ? graded.correct : null,
     flags: item.decoded?.flags || [],
-    photoId,
     source: source || (item.file ? 'omr' : 'manual'),
     note: key ? '' : 'Chưa có đáp án cho mã đề này',
-  });
-
-  if (existing?.photoId && existing.photoId !== photoId) {
-    // Ảnh cũ không còn dùng: dọn để không phình dữ liệu
-    try {
-      await removePhoto(existing.photoId);
-    } catch {
-      /* bỏ qua */
-    }
-  }
+  }, { scanPhoto });
 
   return { graded, replaced: !!existing, key };
+}
+
+function saveFailure(error) {
+  return error?.name === 'QuotaExceededError'
+    ? 'Bộ nhớ đầy. Sao lưu và giải phóng dung lượng rồi thử lưu lại.'
+    : 'Không ghi được bài. Phiếu vẫn ở hàng đợi; hãy thử lưu lại.';
 }
 
 /**
@@ -281,7 +275,7 @@ async function tryAutoSave(exam, item) {
     item.score = graded?.score;
     return true;
   } catch (err) {
-    item.saveError = err?.message || String(err);
+    item.saveError = saveFailure(err);
     return false;
   }
 }
@@ -509,11 +503,14 @@ function openReview(item) {
       try {
         saved = await persistResult(exam, item, { sbd, code, answers, source: item.source || (item.file ? 'omr' : 'manual') });
       } catch (err) {
-        toast(err?.message || 'Không lưu được bài', 'warn');
+        item.saveError = saveFailure(err);
+        renderQueue();
+        toast(`Chưa lưu: ${item.saveError}`, 'warn');
         return;
       }
       const graded = saved.graded;
 
+      item.saveError = '';
       item.saved = true;
       item.savedSbd = sbd;
       closeModal();
@@ -591,6 +588,7 @@ function renderQueue() {
         if (subj) title.append(el('span', { class: 'muted', text: ` · ${subj}` }));
       }
       if (item.saved) title.append(el('span', { class: 'pill pill-teal', text: item.autoSaved ? 'tự lưu' : 'đã lưu' }));
+      else if (item.saveError) title.append(el('span', { class: 'pill pill-amber', text: 'chưa lưu' }));
       else if (item.duplicateOf) title.append(el('span', { class: 'pill pill-amber', text: 'trùng SBD' }));
       else if (d.flags?.length) title.append(el('span', { class: 'pill pill-amber', text: `${d.flags.length} cảnh báo` }));
     } else if (item.status === 'error') {
@@ -606,10 +604,10 @@ function renderQueue() {
         const info = [stu.name, stu.className, stu.room ? `Phòng ${stu.room}` : ''].filter(Boolean).join(' · ');
         main.append(el('p', { class: 'muted small', text: info }));
       }
-      if (item.duplicateOf) {
-        main.append(el('p', { class: 'muted small', text: `Trùng SBD với ảnh ${item.duplicateOf}. Bấm “Soát” để kiểm tra.` }));
-      } else if (item.saveError) {
+      if (item.saveError) {
         main.append(el('p', { class: 'error-text', text: `Chưa lưu được: ${item.saveError}` }));
+      } else if (item.duplicateOf) {
+        main.append(el('p', { class: 'muted small', text: `Trùng SBD với ảnh ${item.duplicateOf}. Bấm “Soát” để kiểm tra.` }));
       } else if (!item.saved) {
         main.append(el('p', { class: 'muted small', text: 'Bấm “Soát” để kiểm tra và lưu.' }));
       }

@@ -1,5 +1,5 @@
 import { el, field, openModal, closeModal, toast } from './common.js';
-import { BGD_2025_PDF, BGD_2025_PREVIEW, SHEET_KINDS } from '../layout.js';
+import { BGD_2025_PDF, BGD_2025_PREVIEW, SHEET_KINDS, customKind } from '../layout.js';
 import { sheetSVG, printSheets } from '../render-svg.js';
 
 // Thư viện in theo đúng thứ tự khai báo trong SHEET_KINDS (bgd-2025 đầu tiên),
@@ -72,6 +72,20 @@ export function openTemplateGallery(ctx) {
     );
     grid.append(card);
   }
+
+  grid.append(el('div', { class: 'tpl-card' },
+    el('div', { class: 'tpl-thumb', html: sheetSVG(customKind({ part1: 50, part2: 4, part3: 6 }), { showFooter: false }) }),
+    el('div', { class: 'tpl-name', text: 'Phiếu tuỳ chỉnh' }),
+    el('div', { class: 'tpl-desc', text: 'Tự chọn số câu từng phần cho đề ôn tập dài, 4 hoặc 5 đáp án, mã đề 3 hoặc 4 số.' }),
+    el('div', { class: 'tpl-actions' }, el('button', {
+      type: 'button',
+      class: 'btn btn-sm btn-primary',
+      text: 'Chọn số câu',
+      onclick: () => {
+        closeModal();
+        ctx.openExamEditor?.(null, 'custom');
+      },
+    }))));
 
   const body = el(
     'div',

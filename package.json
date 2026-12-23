@@ -1,6 +1,6 @@
 {
   "name": "kim-grade",
-  "version": "1.4.2",
+  "version": "1.5.0",
   "private": true,
   "type": "module",
   "description": "KIM Grade — chấm phiếu trắc nghiệm không cần đăng nhập: OMR thuần JavaScript, IndexedDB, sao lưu ZIP kèm ảnh phiếu.",
