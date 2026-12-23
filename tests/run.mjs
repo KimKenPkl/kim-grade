@@ -2120,11 +2120,29 @@ test('Phiếu tuỳ chỉnh: 5 lựa chọn, thiếu phần, mã 3 số và cấ
 });
 
 test('Phiếu tuỳ chỉnh: cả ba phần luôn có điểm khi Phần II chiếm gần hết thang 10', () => {
-  for (const kind of ['tc-1-28-1-a4-m4', 'tc-1-39-1-a5-m3', 'tc-2-39-2-a4-m4']) {
-    const sections = cloneSections(kind);
-    assert.ok(sections.part1.pointsEach > 0, kind);
-    assert.ok(sections.part3.pointsEach > 0, kind);
-    assert.equal(totalMax({ sections }), 10, kind);
+  const counts = ['1-28-1', '1-39-1', '1-39-2', '1-39-3', '2-39-1', '2-39-2', '3-39-1'];
+  for (const count of counts) {
+    for (const variant of ['a4-m3', 'a4-m4', 'a5-m3', 'a5-m4']) {
+      const kind = `tc-${count}-${variant}`;
+      const sections = cloneSections(kind);
+      assert.ok(sections.part1.pointsEach > 0, kind);
+      assert.ok(sections.part3.pointsEach > 0, kind);
+      assert.equal(totalMax({ sections }), 10, kind);
+      const code = variant.endsWith('m3') ? '001' : '0001';
+      const key = {
+        part1: Array(sections.part1.count).fill(variant.startsWith('a5') ? 'E' : 'A'),
+        part2: Array(sections.part2.count).fill('ĐSĐS'),
+        part3: Array(sections.part3.count).fill('1,5'),
+      };
+      const exam = { sheetKind: kind, sections, keys: { [code]: key } };
+      const answers = { ...key, part2: key.part2.map((answer) => [...answer]) };
+      const full = gradeResult(exam, code, answers);
+      const blank = gradeResult(exam, code, { ...answers, part3: [] });
+      assert.equal(full.score, 10, kind);
+      assert.equal(blank.max, 10, kind);
+      assert.ok(blank.score < full.score, `${kind}: bỏ trống Phần III phải mất điểm`);
+      assert.ok(full.detail.part3.every((item) => item.points > 0), kind);
+    }
   }
 });
 
