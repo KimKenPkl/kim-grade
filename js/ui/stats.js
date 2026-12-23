@@ -458,6 +458,38 @@ export function renderStats(root, ctx) {
           ]),
         ],
       },
+      {
+        name: 'Chất lượng câu',
+        rows: [
+          ['Phần', 'Câu', 'Đúng', 'Tổng', 'Độ khó (%)', 'Phân biệt', 'Tương quan câu–điểm', 'Bỏ trống (%)', 'Cảnh báo', 'Đáp án/ý sai phổ biến'],
+          ...analyzeItems(ex, results).items.map((item) => {
+            let wrongText = '';
+            if (item.section === 'I') {
+              wrongText = item.mostCommonWrong ? `${item.mostCommonWrong.choice} (${item.mostCommonWrong.count} bài)` : '';
+            } else if (item.section === 'II') {
+              const worstIdea = [...item.ideas].sort((a, b) => b.wrongCount - a.wrongCount)[0];
+              wrongText = worstIdea && worstIdea.wrongCount ? `${worstIdea.label} sai ${worstIdea.wrongCount} bài` : '';
+            } else {
+              wrongText = item.mostCommonWrong ? `${item.mostCommonWrong.answer} (${item.mostCommonWrong.count} bài)` : '';
+            }
+            return [
+              item.section,
+              item.qIndex + 1,
+              item.correct,
+              item.total,
+              item.difficulty == null ? '' : round(item.difficulty * 100, 1),
+              item.discrimination == null ? '' : round(item.discrimination, 2),
+              item.pointBiserial == null ? '' : round(item.pointBiserial, 2),
+              item.blankRate == null ? '' : round(item.blankRate * 100, 1),
+              item.flags.map((f) => ITEM_FLAG_LABELS[f] || f).join(' · '),
+              wrongText,
+            ];
+          }),
+          [],
+          ['Độ tin cậy (Cronbach α)', (() => { const a = analyzeItems(ex, results).reliability.alpha; return a == null ? 'chưa đủ dữ kiện' : round(a, 2); })()],
+          ['Số học sinh tính α', analyzeItems(ex, results).reliability.studentCount],
+        ],
+      },
     ];
     const groupRows = (map) =>
       [...map.entries()]

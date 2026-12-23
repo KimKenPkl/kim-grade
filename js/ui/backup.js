@@ -3,7 +3,7 @@ import { state, saveSettings, clearAllData, applyTheme, normalizeGlassSettings, 
 import { downloadBackup, importBackup } from '../backup.js';
 import { STORES, dbAll } from '../store.js';
 
-const VERSION = '1.4.1';
+const VERSION = '1.4.2';
 const REPO = 'https://github.com/KimKenPkl/kim-grade';
 
 function mb(bytes) {

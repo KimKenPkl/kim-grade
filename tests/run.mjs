@@ -1959,6 +1959,31 @@ test('Phân tích câu: Cronbach alpha trường hợp nhất quán hoàn toàn 
   assert.ok(Math.abs(reliability.alpha - 1) < 1e-9, `alpha=${reliability.alpha}`);
 });
 
+const { duplicateExamRecord } = await import('../js/state.js');
+
+test('Nhân bản kỳ thi: bản sao độc lập, không mang id/ngày tạo gốc', () => {
+  const src = {
+    id: 'ex1',
+    name: 'Kiểm tra Hóa',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-02T00:00:00.000Z',
+    sections: { part1: { count: 18 } },
+    keys: { '101': { part1: ['A'] } },
+    subjectNames: { '01': 'Toán' },
+  };
+  const copy = duplicateExamRecord(src);
+  assert.equal(copy.id, undefined);
+  assert.equal(copy.createdAt, undefined);
+  assert.equal(copy.updatedAt, undefined);
+  assert.equal(copy.name, 'Kiểm tra Hóa (bản sao)');
+  copy.keys['101'].part1[0] = 'B';
+  copy.sections.part1.count = 99;
+  assert.equal(src.keys['101'].part1[0], 'A', 'sửa bản sao không được chạm bản gốc');
+  assert.equal(src.sections.part1.count, 18);
+  assert.equal(duplicateExamRecord(copy).name, 'Kiểm tra Hóa (bản sao) 2');
+  assert.equal(duplicateExamRecord(null).name, 'Chưa đặt tên bài (bản sao)');
+});
+
 console.log(`\n${passed} test đạt, ${failures.length} lỗi`);
 if (failures.length) {
   for (const f of failures) {

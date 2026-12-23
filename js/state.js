@@ -166,6 +166,24 @@ export async function saveExam(exam, { regrade = false } = {}) {
   return record;
 }
 
+/**
+ * Tạo bản sao của một kỳ thi để lưu bằng saveExam (kiểu Duplicate của Gradescope):
+ * sao sâu cấu trúc/đáp án/chủ đề, bỏ id và mốc thời gian gốc để saveExam cấp
+ * id + createdAt mới; bài đã chấm không được sao chép theo.
+ */
+export function duplicateExamRecord(exam) {
+  const src = exam && typeof exam === 'object' ? exam : {};
+  const copy = typeof structuredClone === 'function'
+    ? structuredClone(src)
+    : JSON.parse(JSON.stringify(src));
+  delete copy.id;
+  delete copy.createdAt;
+  delete copy.updatedAt;
+  const base = String(copy.name || '').trim() || 'Chưa đặt tên bài';
+  copy.name = base.endsWith('(bản sao)') ? `${base} 2` : `${base} (bản sao)`;
+  return copy;
+}
+
 export async function deleteExam(examId) {
   const results = resultsFor(examId);
   for (const r of results) await dbDel(STORES.results, r.id);

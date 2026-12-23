@@ -1,5 +1,5 @@
 import { el, icon, openModal, closeModal, toast, emptyState, field, fmtDate, fmtNum } from './common.js';
-import { state, saveExam, deleteExam, setActiveExam, resultsFor, examById } from '../state.js';
+import { state, saveExam, deleteExam, setActiveExam, resultsFor, examById, duplicateExamRecord } from '../state.js';
 import { cloneSections, parseChoices, subjectOfCode, totalMax } from '../grader.js';
 import {
   BGD_2025_CAPACITY,
@@ -1299,6 +1299,15 @@ export function renderExams(root, ctx, menu = null) {
             el('button', { type: 'button', class: 'btn btn-sm', text: 'Chấm bài', onclick: () => go('scan') }),
             el('button', { type: 'button', class: 'btn btn-sm', text: `Kết quả (${count})`, onclick: () => go('results') }),
             el('button', { type: 'button', class: 'btn btn-sm', text: 'In phiếu', onclick: () => openPrintDialog(exam) }),
+            el('button', { type: 'button', class: 'btn btn-sm', text: 'Nhân bản', onclick: async () => {
+              try {
+                await saveExam(duplicateExamRecord(exam));
+                toast(`Đã nhân bản “${exam.name}”`, 'ok');
+                ctx.refresh();
+              } catch (err) {
+                toast(`Nhân bản lỗi: ${err.message}`, 'err');
+              }
+            } }),
             exam.sheetKind !== 'bgd-2025' && el('button', { type: 'button', class: 'btn btn-sm', text: 'Chỉnh phiếu', onclick: () => openSheetCustomizer(exam) }))));
       list.append(card);
     }
