@@ -384,24 +384,21 @@ export function bubbleScore(gray, w, h, H, bubble) {
   const innerMean = innerN ? innerVals.reduce((a, b) => a + b, 0) / innerN : 255;
   const bg = bgN ? bgVals.reduce((a, b) => a + b, 0) / bgN : 255;
 
-  // Vệt chói đèn (sheen) cắt ngang ô tô chì nâng trung bình tâm lên làm điểm đậm rớt.
-  // KHÔNG loại pixel cháy (>=248) khỏi trung bình: giấy trắng của ô trống cũng >=248,
-  // loại chúng sẽ thổi phồng điểm của ô trống nằm cạnh ô đã tô (đã đo: ô trống dấu ','
-  // ở phiếu QM/UnT bị đội lên score=73,6 thành đọc nhầm). Thay vào đó score giữ nguyên
-  // trung bình gốc, còn satRatio/darkScore chỉ dùng cho nhánh cứu hộ có cờ glare.
+  // Vệt chói (sheen) nâng trung bình tâm lên làm điểm đậm rớt, nhưng KHÔNG loại pixel
+  // cháy (>=248) ra khỏi trung bình: giấy trắng của ô trống cũng >=248, loại chúng sẽ
+  // thổi phồng điểm của ô trống nằm cạnh ô đã tô. satRatio/darkScore chỉ dùng cho
+  // nhánh cứu hộ ở tầng quyết định (kèm baseline darkUp + cờ glare để soát tay).
   let satCount = 0;
   for (const v of innerVals) if (v >= 248) satCount += 1;
   const satRatio = innerN ? satCount / innerN : 0;
-  const inner = innerMean;
-
-  // darkScore: nền (trung vị vành) trừ phần tư điểm tối nhất trong tâm — vệt chì còn sót
-  // sau vệt chói vẫn cho điểm cao dù trung bình tâm đã bị nâng lên.
   const sortedInner = innerVals.slice().sort((a, b) => a - b);
   const nDark = Math.max(1, Math.round(sortedInner.length / 4));
   let darkSum = 0;
   for (let i = 0; i < nDark && i < sortedInner.length; i += 1) darkSum += sortedInner[i];
   const darkMean = sortedInner.length ? darkSum / Math.min(nDark, sortedInner.length) : 255;
-  const bgMedian = bgN ? quantile(bgVals, 0.5) : 255;
+  const sortedBg = bgVals.slice().sort((a, b) => a - b);
+  const bgMedian = sortedBg.length ? sortedBg[Math.floor(sortedBg.length / 2)] : 255;
+  const inner = innerMean;
   return { score: bg - inner, inner, bg, darkScore: bgMedian - darkMean, satRatio };
 }
 
@@ -432,15 +429,60 @@ function bubbleDetail(gray, w, h, H, bubble) {
   for (let i = 0; i < n; i += 1) dark += inner[i];
 
   // Mỗi hướng lấy điểm tối nhất quanh bán kính viền để chịu được lệch nhẹ.
+  // rims: trung bình cả bề dày mép ô. Viền in mỏng nên cho số nhỏ, còn mẩu chì
+  // sót ở mép (phần giữa ô đã loá trắng) thì dày nên cho số lớn.
   let ring = 0;
+  const rims = [];
   for (let k = 0; k < 16; k += 1) {
     const c = Math.cos((k * Math.PI) / 8);
     const s = Math.sin((k * Math.PI) / 8);
     let low = 255;
-    for (let r = 1.5; r <= 2.05; r += 0.11) low = Math.min(low, at(r * c, r * s));
+    let sum = 0;
+    let count = 0;
+    for (let r = 1.5; r <= 2.05; r += 0.11) {
+      const v = at(r * c, r * s);
+      low = Math.min(low, v);
+      sum += v;
+      count += 1;
+    }
     ring += low;
+    rims.push(paper - sum / count);
   }
-  return { paper, fill: paper - mean, dark: paper - dark / n, ring: paper - ring / 16 };
+  let rim = 0;
+  for (let k = 0; k < 16; k += 1) rim = Math.max(rim, (rims[k] + rims[(k + 1) % 16] + rims[(k + 2) % 16]) / 3);
+  return { paper, fill: paper - mean, dark: paper - dark / n, ring: paper - ring / 16, rim };
+}
+
+/**
+ * Mép bóng đổ cắt qua ô: phần tối trong ô chỉ tối bằng giấy nằm trong bóng ở ngay
+ * bên cạnh. Vệt chì thật luôn tối hơn hẳn giấy quanh nó, kể cả khi ô nằm trong bóng.
+ * Đòi ít nhất 3/8 vành liền nhau cùng tối để ô bên cạnh đã tô không gây nhầm.
+ */
+function onShadowEdge(gray, w, h, H, bubble) {
+  const scale = bubble.sampleScale ?? 1;
+  const at = (dx, dy) => {
+    const p = mapPoint(H, bubble.x + dx * scale, bubble.y + dy * scale);
+    const x = p.x | 0;
+    const y = p.y | 0;
+    return x < 0 || y < 0 || x >= w || y >= h ? 255 : gray[y * w + x];
+  };
+  const inner = [];
+  for (let i = 0; i < SAMPLES.inner.length; i += 2) inner.push(at(SAMPLES.inner[i], SAMPLES.inner[i + 1]));
+  inner.sort((a, b) => a - b);
+  const n = Math.max(1, Math.round(inner.length / 4));
+  let dark = 0;
+  for (let i = 0; i < n; i += 1) dark += inner[i] / n;
+
+  const sectors = Array.from({ length: 8 }, () => []);
+  for (let i = 0; i < SAMPLES.bg.length; i += 2) {
+    const dx = SAMPLES.bg[i];
+    const dy = SAMPLES.bg[i + 1];
+    sectors[Math.floor(((Math.atan2(dy, dx) + Math.PI) / (2 * Math.PI)) * 8) % 8].push(at(dx, dy));
+  }
+  const shaded = sectors.map((v) => v.length > 0 && quantile(v, 0.5) <= dark * 1.2 + 6);
+  if (shaded.every(Boolean)) return false;
+  for (let k = 0; k < 8; k += 1) if (shaded[k] && shaded[(k + 1) % 8] && shaded[(k + 2) % 8]) return true;
+  return false;
 }
 
 const quantile = (values, q) => {
@@ -453,11 +495,12 @@ const quantile = (values, q) => {
  * Dò các nhóm đọc ra "bỏ trống" nhưng có dấu hiệu bút chì bị chói.
  * So với ô trống cùng ký tự trên chính tờ phiếu, nên chữ in sẵn trong ô
  * và độ sáng riêng của từng ảnh không gây báo nhầm.
+ * Ô "tô mờ" cũng được xét: nếu còn vệt chì đậm bên trong thì là chói một phần.
  * @returns {Map<string, {mark:object, sure:boolean}>}
  */
-function findGlare(gray, w, h, H, groups, blankKeys, fillThreshold) {
+function findGlare(gray, w, h, H, groups, blankKeys, fillThreshold, faintKeys = []) {
   const out = new Map();
-  if (!blankKeys.length) return out;
+  if (!blankKeys.length && !faintKeys.length) return out;
   const byChar = new Map();
   const rings = [];
   for (const list of groups.values()) {
@@ -473,14 +516,29 @@ function findGlare(gray, w, h, H, groups, blankKeys, fillThreshold) {
   for (const marks of byChar.values()) {
     const score0 = quantile(marks.map((m) => m.fill), 0.35);
     const dark0 = quantile(marks.map((m) => m.dark), 0.35);
+    const rim0 = quantile(marks.map((m) => m.rim), 0.35);
     for (const m of marks) {
       m.scoreUp = m.fill - score0;
       m.darkUp = m.dark - dark0;
+      m.rimUp = m.rim - rim0;
+      if ((m.scoreUp >= 9 || m.darkUp >= 9 || m.rimUp >= 25) && (m.shadow || onShadowEdge(gray, w, h, H, m.bubble))) {
+        m.scoreUp = 0;
+        m.darkUp = 0;
+        m.rimUp = 0;
+      }
       spread.push(Math.abs(m.scoreUp));
     }
   }
   const noise = quantile(spread, 0.5) * 1.5;
   const ringRef = quantile(rings, 0.5);
+
+  for (const key of faintKeys) {
+    const list = groups.get(key);
+    const m = list.reduce((a, b) => (b.darkUp > a.darkUp ? b : a));
+    const rest = Math.max(0, ...list.filter((x) => x !== m).map((x) => x.darkUp));
+    // Tô nhạt thì cả ô nhạt đều; chói thì một phần vẫn đậm hẳn so với trung bình ô.
+    if (m.darkUp >= fillThreshold && m.dark >= m.fill * 1.5 && m.darkUp >= rest * 2) out.set(key, { mark: m, sure: true });
+  }
 
   for (const key of blankKeys) {
     const list = groups.get(key).slice().sort((a, b) => b.scoreUp - a.scoreUp);
@@ -488,10 +546,14 @@ function findGlare(gray, w, h, H, groups, blankKeys, fillThreshold) {
     const rest = list[1]?.scoreUp ?? 0;
     const darkest = list.reduce((a, b) => (b.darkUp > a.darkUp ? b : a));
     const darkRest = Math.max(0, ...list.filter((m) => m !== darkest).map((m) => m.darkUp));
+    const rimmed = list.reduce((a, b) => (b.rimUp > a.rimUp ? b : a));
+    const rimRest = Math.max(0, ...list.filter((m) => m !== rimmed).map((m) => m.rimUp));
     if (darkest.darkUp >= fillThreshold && darkest.darkUp >= darkRest * 2) {
       out.set(key, { mark: darkest, sure: true });
     } else if (top.scoreUp >= Math.max(9, noise * 5) && top.scoreUp >= rest * 2.2) {
       out.set(key, { mark: top, sure: false });
+    } else if (rimmed.rimUp >= 45 && rimmed.rimUp >= rimRest * 2) {
+      out.set(key, { mark: rimmed, sure: false });
     } else if (ringRef >= 20) {
       // Viền in cũng biến mất: vùng này cháy sáng, không thể kết luận là bỏ trống.
       const lost = list.find((m) => m.ring < ringRef * 0.25 && m.paper >= 245);
@@ -557,6 +619,55 @@ function refineCenter(bin, w, h, cx, cy, size) {
 }
 
 /**
+ * Lan từ một điểm mực và chỉ nhận nếu khối đó đúng là một ô vuông đặc, đứng riêng.
+ * Vùng giấy nằm trong bóng tối cũng thành "mực" sau khi nhị phân hoá, nhưng nó lan
+ * rộng quá cỡ nên bị loại ở đây thay vì bị nhận nhầm làm mốc.
+ */
+function squareAt(bin, w, h, px, py, size) {
+  const reach = Math.ceil(size * 2.2);
+  const wx0 = Math.max(0, Math.round(px) - reach);
+  const wy0 = Math.max(0, Math.round(py) - reach);
+  const ww = Math.min(w, Math.round(px) + reach + 1) - wx0;
+  const wh = Math.min(h, Math.round(py) + reach + 1) - wy0;
+  const start = (Math.round(py) - wy0) * ww + (Math.round(px) - wx0);
+  if (!bin[Math.round(py) * w + Math.round(px)]) return null;
+  const seen = new Uint8Array(ww * wh);
+  const stack = [start];
+  seen[start] = 1;
+  const maxArea = size * size * 3.4;
+  let area = 0;
+  let sx = 0;
+  let sy = 0;
+  let x0 = ww;
+  let y0 = wh;
+  let x1 = 0;
+  let y1 = 0;
+  while (stack.length) {
+    const p = stack.pop();
+    const x = p % ww;
+    const y = (p - x) / ww;
+    area += 1;
+    if (area > maxArea) return null;
+    sx += x;
+    sy += y;
+    if (x < x0) x0 = x;
+    if (x > x1) x1 = x;
+    if (y < y0) y0 = y;
+    if (y > y1) y1 = y;
+    const row = (wy0 + y) * w + wx0;
+    if (x > 0 && !seen[p - 1] && bin[row + x - 1]) { seen[p - 1] = 1; stack.push(p - 1); }
+    if (x < ww - 1 && !seen[p + 1] && bin[row + x + 1]) { seen[p + 1] = 1; stack.push(p + 1); }
+    if (y > 0 && !seen[p - ww] && bin[row - w + x]) { seen[p - ww] = 1; stack.push(p - ww); }
+    if (y < wh - 1 && !seen[p + ww] && bin[row + w + x]) { seen[p + ww] = 1; stack.push(p + ww); }
+  }
+  const bw = x1 - x0 + 1;
+  const bh = y1 - y0 + 1;
+  if (Math.min(bw, bh) < size * 0.5 || Math.max(bw, bh) > size * 1.9) return null;
+  if (bw / bh < 0.62 || bw / bh > 1.6 || area / (bw * bh) < 0.62) return null;
+  return { cx: wx0 + sx / area, cy: wy0 + sy / area, x0: wx0 + x0, y0: wy0 + y0, w: bw, h: bh, area };
+}
+
+/**
  * Tìm 4 ô định vị mà KHÔNG gán nhãn toàn bộ ảnh.
  * Chỉ chấm mật độ ô vuông trong vùng quanh 4 góc dự kiến, nhờ ảnh tích luỹ.
  * Nhanh hơn nhiều so với quét thành phần liên thông cả trang; nếu ảnh khó thì
@@ -578,11 +689,7 @@ function findMarkersFast(bin, w, h, marks, sum) {
     const ry0 = Math.max(0, Math.floor(ey - limit));
     const ry1 = Math.min(h - 1, Math.ceil(ey + limit));
 
-    let best = null;
-    let bestDist = Infinity;
-    let fallback = null;
-    let fallbackFill = 0;
-
+    const candidates = [];
     for (let y = ry0; y <= ry1; y += stride) {
       for (let x = rx0; x <= rx1; x += stride) {
         const x0 = Math.max(0, x - half);
@@ -590,40 +697,29 @@ function findMarkersFast(bin, w, h, marks, sum) {
         const y0 = Math.max(0, y - half);
         const y1 = Math.min(h, y + half + 1);
         if (x1 - x0 < size * 0.7 || y1 - y0 < size * 0.7) continue;
-        const fill = boxFill(sum, w, x0, y0, x1, y1);
-        if (fill > fallbackFill) {
-          fallbackFill = fill;
-          fallback = { x, y, fill };
-        }
-        if (fill < 0.45) continue;
-        const dist = Math.hypot(x - ex, y - ey);
-        if (dist < bestDist) {
-          bestDist = dist;
-          best = { x, y, fill };
-        }
+        if (boxFill(sum, w, x0, y0, x1, y1) < 0.42) continue;
+        candidates.push({ x, y, dist: Math.hypot(x - ex, y - ey) });
       }
     }
+    candidates.sort((a, b) => a.dist - b.dist);
 
-    const pick = best || (fallback && fallback.fill >= 0.42 ? fallback : null);
-    if (!pick) return null;
-
-    const c = refineCenter(bin, w, h, pick.x, pick.y, size * 1.3);
-    if (!c) return null;
-    out.push({
-      cx: c.x,
-      cy: c.y,
-      x0: Math.round(c.x - size / 2),
-      y0: Math.round(c.y - size / 2),
-      w: size,
-      h: size,
-      area: size * size * Math.min(1, pick.fill),
-    });
+    let mark = null;
+    // Mỗi vùng tối lớn sinh rất nhiều ứng viên; giới hạn để ảnh hỏng không làm chậm camera.
+    for (let i = 0; i < candidates.length && i < 160 && !mark; i += 1) {
+      const c = refineCenter(bin, w, h, candidates[i].x, candidates[i].y, size * 1.3);
+      if (c) mark = squareAt(bin, w, h, c.x, c.y, size);
+    }
+    if (!mark) return null;
+    out.push(mark);
   }
 
   // 4 tâm phải tạo thành tứ giác đủ lớn — tránh nhận nhầm 4 bong bóng ở một góc.
   const d01 = Math.hypot(out[0].cx - out[1].cx, out[0].cy - out[1].cy);
   const d12 = Math.hypot(out[1].cx - out[2].cx, out[1].cy - out[2].cy);
   if (d01 < 0.35 * w || d12 < 0.35 * h) return null;
+  const d23 = Math.hypot(out[2].cx - out[3].cx, out[2].cy - out[3].cy);
+  const d30 = Math.hypot(out[3].cx - out[0].cx, out[3].cy - out[0].cy);
+  if (Math.min(d01, d23) / Math.max(d01, d23) < 0.6 || Math.min(d12, d30) / Math.max(d12, d30) < 0.6) return null;
   return out;
 }
 
@@ -771,11 +867,15 @@ export function decodeSheet(imageData, sheet, opts = {}) {
   for (const b of sheet.bubbles) {
     const key = `${b.section}|${b.q ?? ''}|${b.slot ?? ''}`;
     const sc = bubbleScore(gray, w, h, H, b);
+    if (sc.score >= faintThreshold && onShadowEdge(gray, w, h, H, b)) {
+      sc.score = 0;
+      sc.shadow = true;
+    }
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push({ char: b.char, bubble: b, ...sc });
   }
 
-  // Baseline darkScore theo từng ký tự (như findGlare): chữ in sẵn trong ô, vệt bẩn
+  // Baseline darkScore theo từng ký tự (như findGlare): chữ in sẵn trong ô và vệt bẩn
   // lặp lại trên cả phiếu không được tính nhầm là bút chì bị chói đèn.
   const darkByChar = new Map();
   for (const list of groups.values()) {
@@ -786,7 +886,10 @@ export function decodeSheet(imageData, sheet, opts = {}) {
     }
   }
   const darkBase = new Map();
-  for (const [id, vals] of darkByChar) darkBase.set(id, quantile(vals, 0.35));
+  for (const [id, vals] of darkByChar) {
+    const sorted = vals.slice().sort((a, b) => a - b);
+    darkBase.set(id, sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.35))] ?? 0);
+  }
   for (const list of groups.values()) {
     for (const m of list) {
       m.darkUp = (m.darkScore ?? 0) - (darkBase.get(`${m.bubble.section}|${m.char}`) ?? 0);
@@ -843,6 +946,13 @@ export function decodeSheet(imageData, sheet, opts = {}) {
         score: Math.round(topDark.score), darkScore: Math.round(topDark.darkScore ?? 0),
         ...pointOf(topDark.bubble),
       });
+    } else if (
+      !printedDigit && top.score >= faintAt && (second?.score ?? 0) < top.score * 0.4
+      && top.score * clamp(230 / Math.max(1, top.bg), 1, 2) >= markedAt
+    ) {
+      // Ảnh thiếu sáng: giấy tối nên chênh lệch tuyệt đối nhỏ dù chì vẫn đậm so với giấy.
+      char = top.char;
+      state = 'marked';
     } else if (top.score >= faintAt) {
       char = top.char;
       state = 'faint';
@@ -858,7 +968,11 @@ export function decodeSheet(imageData, sheet, opts = {}) {
   // Giữ quy tắc đọc riêng cho SBD/mã đề, không suy ký tự từ nhánh cứu chói.
   const blankKeys = [...decided].filter(([key, d]) => d.state === 'blank'
     && !(sheet.kind === 'bgd-2025' && /^(sbd|code)\|/.test(key))).map(([key]) => key);
-  for (const [key, g] of findGlare(gray, w, h, H, groups, blankKeys, fillThreshold)) {
+  const faintKeys = [...decided].filter(([key, d]) => d.state === 'faint'
+    && !(sheet.kind === 'bgd-2025' && /^(sbd|code)\|/.test(key))).map(([key]) => key);
+  for (const [key, g] of findGlare(gray, w, h, H, groups, blankKeys, fillThreshold, faintKeys)) {
+    const old = flags.findIndex((f) => f.key === key && f.type === 'faint');
+    if (old >= 0) flags.splice(old, 1);
     if (g.sure) decided.set(key, { char: g.mark.char, state: 'glare', score: g.mark.score });
     flags.push({ key, type: 'glare', chosen: g.washed ? '' : g.mark.char, ...pointOf(g.mark.bubble) });
   }

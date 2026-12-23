@@ -1864,6 +1864,101 @@ test('Tiến độ học sinh: gom theo SBD bỏ số 0 đầu, tổng các môn
   assert.deepEqual(buildStudentProfiles([], [], []), []);
 });
 
+const { analyzeItems } = await import('../js/item-analysis.js');
+
+test('Phân tích câu: độ khó, phân biệt, nhiễu loạn, ý Phần II và nhóm đáp án Phần III', () => {
+  const exam = {
+    id: 'ex-it',
+    name: 'Phân tích câu thử',
+    tolerance: 0,
+    sections: {
+      part1: { count: 2, pointsEach: 0.25 },
+      part2: { count: 1, ideas: 4, points: [0.1, 0.25, 0.5, 1] },
+      part3: { count: 1, pointsEach: 0.25, digits: 4 },
+    },
+    keys: { '101': { part1: ['A', 'B'], part2: ['ĐSĐS'], part3: ['1,5'] } },
+  };
+  const mk = (score, p1, p2, p3) => ({
+    examId: 'ex-it', code: '101', sbd: '', score, max: 10,
+    answers: { part1: p1, part2: [p2], part3: [p3] },
+  });
+  const ok2 = ['Đ', 'S', 'Đ', 'S'];
+  const results = [
+    mk(10, ['A', 'A'], ok2, '1.5'),
+    mk(9, ['A', 'A'], ok2, '1,5'),
+    mk(8, ['A', 'B'], ok2, '9'),
+    mk(7, ['A', 'B'], ok2, '9'),
+    mk(6, ['A', 'B'], ['Đ', 'Đ', 'Đ', 'S'], '9'),
+    mk(5, ['A', 'B'], ['Đ', 'Đ', 'Đ', 'S'], '7'),
+    mk(4, ['B', 'B'], ['Đ', 'S', 'S', 'S'], ''),
+    mk(3, ['B', 'B'], ['', '', '', ''], '1,50'),
+  ];
+  const { items, reliability, studentCount } = analyzeItems(exam, results);
+  assert.equal(studentCount, 8);
+  assert.equal(reliability.itemCount, 4);
+  const byLabel = Object.fromEntries(items.map((it) => [it.label, it]));
+
+  const i1 = byLabel['I.1'];
+  assert.equal(i1.correct, 6);
+  assert.equal(i1.difficulty, 0.75);
+  assert.equal(i1.discrimination, 1);
+  assert.equal(i1.choices.A.count, 6);
+  assert.equal(i1.choices.B.count, 2);
+  assert.deepEqual(i1.mostCommonWrong, { choice: 'B', count: 2 });
+  assert.ok(!i1.flags.includes('distractor-dominant'));
+
+  const i2 = byLabel['I.2'];
+  assert.equal(i2.correct, 6);
+  assert.equal(i2.discrimination, -1);
+  assert.ok(i2.flags.includes('negative-discrimination'), i2.flags.join(','));
+  assert.ok(i2.pointBiserial < 0, `pointBiserial=${i2.pointBiserial}`);
+
+  const ii1 = byLabel['II.1'];
+  assert.equal(ii1.correct, 4);
+  assert.equal(ii1.difficulty, 0.5);
+  assert.ok(Math.abs(ii1.partialRate - 0.7813) < 1e-9, `partialRate=${ii1.partialRate}`);
+  assert.equal(ii1.blankCount, 1);
+  const y2 = ii1.ideas.find((idea) => idea.index === 1);
+  assert.equal(y2.wrongCount, 3, 'Ý 2 sai ở 2 bài + 1 bài bỏ trống (bỏ trống tính là không đúng)');
+  assert.equal(y2.correctRate, 0.625);
+  assert.deepEqual(y2.mostCommonWrong, { got: 'Đ', count: 2 });
+
+  const iii1 = byLabel['III.1'];
+  assert.equal(iii1.correct, 3);
+  assert.equal(iii1.difficulty, 0.375);
+  assert.equal(iii1.blankCount, 1);
+  assert.equal(iii1.groups.find((g) => g.answer === '1,5').count, 3, '1.5 và 1,50 gom cùng nhóm với 1,5');
+  assert.equal(iii1.groups.find((g) => g.answer === '9').count, 3);
+  assert.deepEqual(iii1.mostCommonWrong, { answer: '9', count: 3 });
+});
+
+test('Phân tích câu: Cronbach alpha trường hợp nhất quán hoàn toàn bằng 1', () => {
+  const exam = {
+    id: 'ex-alpha',
+    name: 'Alpha thử',
+    tolerance: 0,
+    sections: {
+      part1: { count: 2, pointsEach: 0.25 },
+      part2: { count: 0, ideas: 4, points: [0.1, 0.25, 0.5, 1] },
+      part3: { count: 0, pointsEach: 0.25, digits: 4 },
+    },
+    keys: { '101': { part1: ['A', 'B'], part2: [], part3: [] } },
+  };
+  const mk = (score, p1) => ({
+    examId: 'ex-alpha', code: '101', sbd: '', score, max: 10,
+    answers: { part1: p1, part2: [], part3: [] },
+  });
+  const { reliability } = analyzeItems(exam, [
+    mk(10, ['A', 'B']),
+    mk(10, ['A', 'B']),
+    mk(0, ['C', 'D']),
+    mk(0, ['C', 'D']),
+  ]);
+  assert.equal(reliability.itemCount, 2);
+  assert.equal(reliability.studentCount, 4);
+  assert.ok(Math.abs(reliability.alpha - 1) < 1e-9, `alpha=${reliability.alpha}`);
+});
+
 console.log(`\n${passed} test đạt, ${failures.length} lỗi`);
 if (failures.length) {
   for (const f of failures) {

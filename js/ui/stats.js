@@ -4,6 +4,7 @@ import { state, examById, resultsFor, setActiveExam, studentBySbd } from '../sta
 import { totalMax, round, sectionsForCode, subjectOfCode } from '../grader.js';
 import { downloadBlob, safeName } from '../csv.js';
 import { writeXlsx } from '../xlsx.js';
+import { analyzeItems, ITEM_FLAG_LABELS } from '../item-analysis.js';
 
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
@@ -169,6 +170,7 @@ export function renderStats(root, ctx) {
   const histCard = el('section', { class: 'card' });
   const hardCard = el('section', { class: 'card' });
   const qCard = el('section', { class: 'card wide-card' });
+  const itemCard = el('section', { class: 'card wide-card' });
   const classCard = el('section', { class: 'card' });
   const roomCard = el('section', { class: 'card' });
   let classCardRef = classCard;
@@ -362,6 +364,56 @@ export function renderStats(root, ctx) {
       qCard.append(el('div', { class: 'table-wrap' }, table));
     }
 
+    // Phân tích chất lượng từng câu (kiểu ZipGrade/Gradescope)
+    const analysis = analyzeItems(exam, results);
+    itemCard.replaceChildren();
+    const alpha = analysis.reliability.alpha;
+    itemCard.append(
+      el('div', { class: 'card-head' },
+        el('h2', { text: 'Chất lượng từng câu' }),
+        el('span', { class: 'muted small', text: `Cronbach α: ${alpha == null ? 'chưa đủ dữ kiện' : fmtNum(alpha, 2)}` }))
+    );
+    if (!analysis.items.length) {
+      itemCard.append(el('p', { class: 'muted', text: 'Chưa có dữ liệu chi tiết từng câu.' }));
+    } else {
+      const table = el('table', { class: 'table' });
+      table.append(el('thead', {}, el('tr', {}, ['Câu', 'Đúng', 'Độ khó', 'Phân biệt', 'Bỏ trống', 'Cảnh báo', 'Sai phổ biến'].map((h) => el('th', { text: h })))));
+      const tbody = el('tbody');
+      for (const item of analysis.items) {
+        const flagsText = item.flags.length
+          ? item.flags.map((f) => ITEM_FLAG_LABELS[f] || f).join(' · ')
+          : '—';
+        let wrongText = '—';
+        if (item.section === 'I') {
+          wrongText = item.mostCommonWrong ? `${item.mostCommonWrong.choice} (${item.mostCommonWrong.count} bài)` : '—';
+        } else if (item.section === 'II') {
+          const worstIdea = [...item.ideas].sort((a, b) => b.wrongCount - a.wrongCount)[0];
+          wrongText = worstIdea && worstIdea.wrongCount
+            ? `${worstIdea.label} sai ${worstIdea.wrongCount} bài`
+            : '—';
+        } else {
+          wrongText = item.mostCommonWrong ? `${item.mostCommonWrong.answer} (${item.mostCommonWrong.count} bài)` : '—';
+        }
+        const tr = el('tr', {});
+        tr.append(
+          el('td', { class: 'mono', text: item.label }),
+          el('td', { class: 'mono', text: `${item.correct}/${item.total}` }),
+          el('td', { class: 'mono', text: item.difficulty == null ? '—' : fmtPct(item.difficulty) }),
+          el('td', { class: 'mono', text: item.discrimination == null ? '—' : fmtNum(item.discrimination, 2) }),
+          el('td', { class: 'mono', text: fmtPct(item.blankRate || 0, 0) }),
+          el('td', { class: 'small', text: flagsText }),
+          el('td', { class: 'small', text: wrongText })
+        );
+        tbody.append(tr);
+      }
+      table.append(tbody);
+      itemCard.append(el('div', { class: 'table-wrap' }, table));
+      itemCard.append(el('p', {
+        class: 'table-foot',
+        text: 'Độ phân biệt âm hoặc quá thấp: xem lại nội dung câu và đáp án. α càng gần 1 thì các câu càng đo cùng một năng lực.',
+      }));
+    }
+
     // Theo lớp / phòng
     const clsCard = compareTable('So sánh theo lớp', 'Lớp', st.classes);
     classCardRef.replaceWith(clsCard);
@@ -444,6 +496,6 @@ export function renderStats(root, ctx) {
     draw();
   });
 
-  root.append(head, picker, kpiHost, body, qCard, classCard, roomCard);
+  root.append(head, picker, kpiHost, body, qCard, itemCard, classCard, roomCard);
   draw();
 }

@@ -6,7 +6,7 @@
  */
 
 const CACHE_PREFIX = `kim-grade:${new URL(self.registration.scope).pathname}:`;
-const VERSION = `${CACHE_PREFIX}v12`;
+const VERSION = `${CACHE_PREFIX}v13`;
 const SHELL = [
   './',
   './index.html',
@@ -29,6 +29,7 @@ const SHELL = [
   './js/qr.js',
   './js/ai-report.js',
   './js/muse-client.js',
+  './js/item-analysis.js',
   './js/vendor/jsQR.js',
   './js/vendor/jsQR.LICENSE',
   './js/vendor/qrcode.js',
