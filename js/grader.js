@@ -111,7 +111,7 @@ function customSections({ part1, part2, part3 }) {
 export function cloneSections(kind) {
   const meta = sheetMeta(kind);
   if (meta?.layout === 'custom') return customSections(meta.parts);
-  const base = DEFAULT_SECTIONS[kind];
+  const base = DEFAULT_SECTIONS[meta?.baseKind ?? kind];
   if (!base) throw new Error('Loại phiếu không hợp lệ: ' + kind);
   return JSON.parse(JSON.stringify(base));
 }

@@ -1,22 +1,23 @@
 import { el, field, openModal, closeModal, toast } from './common.js';
-import { BGD_2025_PDF, BGD_2025_PREVIEW, SHEET_KINDS, customKind } from '../layout.js';
+import { BGD_2025_PDF, BGD_2025_PREVIEW, SHEET_KINDS, customKind, sheetMeta, TNMAKER_SOURCE } from '../layout.js';
 import { sheetSVG, printSheets } from '../render-svg.js';
 
 // Thư viện in theo đúng thứ tự khai báo trong SHEET_KINDS (bgd-2025 đầu tiên),
 // thêm các mẫu mới mà không phải sửa danh sách ở đây.
 const ORDER = Object.keys(SHEET_KINDS);
-const TNMAKER_SOURCE = Object.freeze({
-  'qm-2025': 'QM_2025_4MD',
-  'qm-40-16-12': 'QM_2025_40_16_12',
-  'unt-2025': 'UNT_40_8_6',
-  'unt-30-8-10': 'UNT_30_8_10',
-  'mc-20-5': 'TN_20_4MD_5DA',
-  'mc-40-5': 'TN_40_4MD_5DA',
-  'mc-60-5': 'TN_60_4MD_5DA',
-  'mc-100-5': 'TN_100_4MD_5DA',
-});
+export function openTNMakerPrint(kind) {
+  const meta = sheetMeta(kind);
+  openModal({
+    title: 'In mẫu gốc TNMaker',
+    body: el('div', { class: 'form-grid' },
+      el('p', { text: 'Mở đúng mẫu ở TNMaker, tải PDF và in ở kích thước thực. Không đổi vị trí mốc, mã đề, SBD hoặc ô tô.' }),
+      el('a', { class: 'btn btn-primary', href: meta.sourceUrl, target: '_blank',
+        rel: 'noopener noreferrer', text: 'Mở mẫu gốc TNMaker ↗' })),
+  });
+}
 
 export function openSheetCustomizer(exam) {
+  if (sheetMeta(exam.sheetKind)?.sourceUrl) return openTNMakerPrint(exam.sheetKind);
   const title = el('input', { value: exam.name || '', maxlength: 75 });
   const subtitle = el('input', { value: exam.className || '', maxlength: 75 });
   const copies = el('input', { type: 'number', min: 1, max: 300, value: 1 });
@@ -59,12 +60,16 @@ export function openTemplateGallery(ctx) {
         : el('div', { class: 'tpl-thumb', html: sheetSVG(kind, { showFooter: false }) }),
       el('div', { class: 'tpl-name', text: meta.label }),
       el('div', { class: 'tpl-desc', text: meta.hint }),
-      source && el('p', { class: 'muted small', text: 'Ảnh trên là bản KIM Grade. Mẫu này không quét được bản in TNMaker.' }),
+      meta.sourceUrl && el('p', { class: 'muted small', text: 'Ảnh trên chỉ là sơ đồ ô tô. Mở mẫu gốc TNMaker để xem và in đúng thiết kế.' }),
+      source && el('p', { class: 'muted small', text: 'Ảnh trên là bản KIM Grade. Để quét phiếu in từ TNMaker, chọn loại phiếu có nhãn TNMaker.' }),
       el(
         'div',
         { class: 'tpl-actions' },
         kind === 'bgd-2025' ? el('a', {
           class: 'btn btn-sm', href: BGD_2025_PDF, target: '_blank', rel: 'noopener noreferrer', text: 'Mở PDF gốc',
+        }) : meta.sourceUrl ? el('button', {
+          type: 'button', class: 'btn btn-sm', text: 'In mẫu TNMaker',
+          onclick: () => openTNMakerPrint(kind),
         }) : el('button', {
           type: 'button',
           class: 'btn btn-sm',

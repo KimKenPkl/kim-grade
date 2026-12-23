@@ -93,6 +93,11 @@ with sync_playwright() as playwright:
             "button", name="Chọn số câu", exact=True
         ).click()
         expect(picker.get_by_role("tab", name="Tuỳ chỉnh", exact=True)).to_have_attribute("aria-selected", "true")
+        picker.get_by_role("tab", name="QM", exact=True).click()
+        picker.locator('[data-kind="tnm-qm-2025"]').click()
+        expect(form.get_by_role("link", name="Xem mẫu gốc TNMaker")).to_have_attribute(
+            "href", "https://sua-phieu.tnmaker.net/?mau=QM_2025_4MD"
+        )
         assert not errors, errors
         print(f"{width}px: custom sheet pick / validate / answer E / save / reopen OK")
         page.close()

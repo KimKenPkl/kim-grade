@@ -3,6 +3,8 @@
  * Cùng một layout được dùng cho: in phiếu, đọc OMR, và test tổng hợp.
  */
 
+import { TNMAKER_GEOMETRY } from './tnmaker-geometry.js';
+
 export const PAGE = Object.freeze({ w: 210, h: 297 });
 
 /** Bán kính bong bóng và các vòng lấy mẫu khi đọc OMR. */
@@ -48,7 +50,7 @@ const TF = Object.freeze(['Đ', 'S']);
  *  - choices  : số lựa chọn Phần I (4 = A–D, 5 = A–E)
  *  - layout   : kiểu dựng bố cục trong buildSheet
  */
-export const SHEET_KINDS = Object.freeze({
+const KIM_SHEET_KINDS = {
   'bgd-2025': {
     label: 'Phiếu gốc Bộ GDĐT 2025 (mã đề 4 số)',
     short: 'BGD 2025 · 4 số',
@@ -202,6 +204,29 @@ export const SHEET_KINDS = Object.freeze({
     layout: 'big3',
     parts: Object.freeze({ part1: 30, part2: 8, part3: 10 }),
   },
+};
+
+export const TNMAKER_SOURCE = Object.freeze({
+  'qm-2025': 'QM_2025_4MD',
+  'qm-40-16-12': 'QM_2025_40_16_12',
+  'unt-2025': 'UNT_40_8_6',
+  'unt-30-8-10': 'UNT_30_8_10',
+  'mc-20-5': 'TN_20_4MD_5DA',
+  'mc-40-5': 'TN_40_4MD_5DA',
+  'mc-60-5': 'TN_60_4MD_5DA',
+  'mc-100-5': 'TN_100_4MD_5DA',
+});
+
+export const SHEET_KINDS = Object.freeze({
+  ...KIM_SHEET_KINDS,
+  ...Object.fromEntries(Object.entries(TNMAKER_SOURCE).map(([baseKind, source]) => {
+    const base = KIM_SHEET_KINDS[baseKind];
+    return [`tnm-${baseKind}`, {
+      ...base, baseKind, layout: 'tnmaker', label: `${base.label} — TNMaker`,
+      name: `${base.name} · TNMaker`, short: `${base.short} · TNMaker`,
+      sourceUrl: `https://sua-phieu.tnmaker.net/?mau=${source}`,
+    }];
+  })),
 });
 
 export const SHEET_GROUPS = Object.freeze([
@@ -334,6 +359,22 @@ export function choicesOf(kind) {
 export function buildSheet(kind = '3part') {
   const meta = sheetMeta(kind);
   if (!meta) throw new Error('Loại phiếu không hợp lệ: ' + kind);
+  if (meta.layout === 'tnmaker') {
+    const source = TNMAKER_GEOMETRY[TNMAKER_SOURCE[meta.baseKind]];
+    const mx = (x) => x * PAGE.w / source.width;
+    const my = (y) => y * PAGE.h / source.height;
+    return {
+      kind, label: meta.label, hint: meta.hint, labels: [],
+      suppressPrintColor: true, printedDigits: true,
+      markers: source.candidateMarkers.map(([x0, y0, x1, y1], i) => ({
+        id: MARKERS[i].id, x0: mx(x0), y0: my(y0), size: mx(x1 - x0),
+        x: mx((x0 + x1) / 2), y: my((y0 + y1) / 2),
+      })),
+      bubbles: source.bubbles.map(([section, q, slot, char, x, y, r]) => ({
+        section, q, slot, char, x: mx(x), y: my(y), r: mx(r), sampleScale: mx(r) / BUBBLE.r,
+      })),
+    };
+  }
   if (meta.layout === 'custom') return buildCustom(kind, meta);
   if (kind === 'bgd-2025') return buildBgd2025();
   if (meta.layout === 'mc') return buildMc(kind);

@@ -2,7 +2,7 @@
 
 `copyright@kimkenpkl`
 
-**[Tải KIM Grade 1.5 cho Android (.apk)](https://github.com/KimKenPkl/kim-grade-app/releases/download/v1.5.0/kim-grade-1.5.apk)** — Android 8.0 trở lên. Bản 1.5 có phiếu tuỳ chỉnh, cảnh báo chói sáng khi quét và lưu điểm cùng ảnh phiếu trong một giao dịch. Có thể dùng web nếu không muốn cài.
+**[Tải KIM Grade 1.6 cho Android (.apk)](https://github.com/KimKenPkl/kim-grade-app/releases/download/v1.6.0/kim-grade-1.6.apk)** — Android 8.0 trở lên. Có thể dùng web nếu không muốn cài.
 
 **[Mở KIM Grade](https://kimkenpkl.github.io/kim-grade/)** → **Kiểm tra** → **Tạo bài mới** (dấu +) → chọn loại phiếu và nhập Excel SmartTest / YoungMix (`.xlsx`) hoặc nhập đáp án bằng tay → lưu đáp án → **Chấm bài** → **Bảng điểm** để tải Excel/CSV hoặc xem tổng hợp.
 
@@ -79,7 +79,7 @@ Mẹo để đọc chính xác: nền sáng đều, chụp từ trên xuống th
 
 **Phiếu tuỳ chỉnh số câu:** Trong **Tạo bài mới → Tuỳ chỉnh**, chọn số câu từng phần (nhập `0` để bỏ phần đó), A–D hoặc A–E và mã đề 3 hoặc 4 số. Xem trước hoặc in thử trước khi tạo bài. Ứng dụng chỉ nhận cấu hình vừa một mặt A4. Thang điểm mặc định là 10 và có thể chỉnh trước khi chấm.
 
-**Mẫu TNMaker:** Các thẻ QM, UnT và A–E có hai lựa chọn riêng: **In bản KIM Grade** để quét trong KIM Grade, hoặc **Mở mẫu gốc TNMaker** để in từ trình sửa phiếu chính thức của TNMaker. Cùng số câu không có nghĩa là cùng vị trí ô tô. Chưa dùng bản in TNMaker để quét bằng các mẫu KIM Grade hiện có. Điều này không ảnh hưởng đến việc nhập QR đáp án TNMaker.
+**Mẫu TNMaker:** Khi tạo bài, chọn loại phiếu có nhãn **TNMaker** nếu dùng mẫu gốc QM, UnT hoặc A–E mã đề 4 số. Dùng nút in để mở đúng mẫu trên trang TNMaker, tải PDF và in ở kích thước thực. Trong app, ảnh xem trước chỉ là sơ đồ ô tô; bản in chính thức lấy từ TNMaker. Các bài cũ giữ nguyên bố cục KIM Grade. Phần quét đã được kiểm tra trên ảnh dựng từ vector gốc; hãy soát vài bài chụp thật trước khi bật tự lưu.
 
 ### Chấm tập trung (Limited)
 

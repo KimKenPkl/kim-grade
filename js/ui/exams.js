@@ -20,7 +20,7 @@ import { readXlsx, writeXlsx } from '../xlsx.js';
 import { printSheets, sheetSVG } from '../render-svg.js';
 import { toCSV, parseCSV, downloadText, downloadBlob, safeName } from '../csv.js';
 import { openQrTools } from './qr-tools.js';
-import { openSheetCustomizer, openTemplateGallery } from './templates.js';
+import { openSheetCustomizer, openTemplateGallery, openTNMakerPrint } from './templates.js';
 
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const normHead = (v) =>
@@ -185,6 +185,7 @@ function openPasteDialog(sections, onApply, central = false) {
 }
 
 function openPrintDialog(exam) {
+  if (sheetMeta(exam.sheetKind)?.sourceUrl) return openTNMakerPrint(exam.sheetKind);
   if (exam.sheetKind === 'bgd-2025') {
     openModal({ title: 'In phiếu gốc Bộ GDĐT 2025', body: el('div', { class: 'form-grid' },
       el('p', { text: 'Mở PDF gốc rồi in khổ A4 ở kích thước thực (100%). Trang 1 là mặt phiếu, trang 2 là hướng dẫn. Chỉ tô các câu có trong đề.' }),
@@ -431,6 +432,9 @@ export function openExamEditor(examId = null, onSaved = () => {}, sheetKind = nu
           sampleLine),
         changeBtn));
     if (kind === 'bgd-2025') sampleCard.append(el('p', { class: 'kg-reference-note' }, originalSheetLink()));
+    if (meta.sourceUrl) sampleCard.append(el('p', { class: 'kg-reference-note' },
+      el('a', { class: 'kg-reference', href: meta.sourceUrl, target: '_blank', rel: 'noopener noreferrer',
+        text: 'Xem mẫu gốc TNMaker ↗' })));
 
     const infoCard = el('section', { class: 'kg-setup-card' },
       el('label', { class: 'kg-float' }, el('span', { text: 'Tên bài chấm' }), nameInput),
@@ -666,7 +670,8 @@ function openAnswerEditor(examId, onSaved) {
       codeHint.textContent = 'Mã đề 4 chữ số, 2 chữ số đầu là mã môn (01, 02…). Không giới hạn số mã đề; mỗi mã có bộ câu riêng.';
       return;
     }
-    const official = draft.sheetKind === 'bgd-2025' || (isCustom(draft.sheetKind) && codeDigitsOf(draft.sheetKind) === 4);
+    const official = draft.sheetKind === 'bgd-2025' || !!sheetMeta(draft.sheetKind)?.sourceUrl
+      || (isCustom(draft.sheetKind) && codeDigitsOf(draft.sheetKind) === 4);
     const threeDigits = codeDigitsOf(draft.sheetKind) === 3;
     codesInput.placeholder = official ? '0101, 0102' : threeDigits ? '007, 101' : '101, 102';
     codeHint.textContent = official
@@ -808,7 +813,7 @@ function openAnswerEditor(examId, onSaved) {
             : [{ code: payload.code, answers: payload.answers }];
           if (!entries.length) throw new Error('QR không chứa đáp án.');
           for (const { code, answers } of entries) {
-            if (draft.sheetKind === 'bgd-2025' && code.length !== 4) {
+            if ((draft.sheetKind === 'bgd-2025' || sheetMeta(draft.sheetKind)?.sourceUrl) && code.length !== 4) {
               throw new Error(`Mã đề ${code} trong QR không phải 4 số. Phiếu Bộ GDĐT cần mã đề 4 số (vd. 0101).`);
             }
             if (codeDigitsOf(draft.sheetKind) === 3 && code.length !== 3) {
@@ -1251,7 +1256,7 @@ function openAnswerEditor(examId, onSaved) {
           codesInput.focus();
           return;
         }
-        if ((draft.sheetKind === 'bgd-2025' || (isCustom(draft.sheetKind) && codeDigitsOf(draft.sheetKind) === 4))
+        if ((draft.sheetKind === 'bgd-2025' || sheetMeta(draft.sheetKind)?.sourceUrl || (isCustom(draft.sheetKind) && codeDigitsOf(draft.sheetKind) === 4))
           && codes.some((code) => !/^\d{4}$/.test(code))) {
           options.open = true;
           editorStatus.textContent = 'Mã đề của phiếu này phải có đúng 4 chữ số (ví dụ 0101).';

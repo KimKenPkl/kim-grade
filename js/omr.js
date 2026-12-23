@@ -921,7 +921,7 @@ export function decodeSheet(imageData, sheet, opts = {}) {
     let state = 'blank';
     // The official monochrome form prints tiny digits inside identifier
     // bubbles. They can darken the center, but not as much as a filled oval.
-    const printedDigit = sheet.kind === 'bgd-2025' && /^(sbd|code)\|/.test(key);
+    const printedDigit = (sheet.printedDigits || sheet.kind === 'bgd-2025') && /^(sbd|code)\|/.test(key);
     const markedAt = printedDigit ? Math.max(75, fillThreshold) : fillThreshold;
     const faintAt = printedDigit ? Math.max(62, faintThreshold) : faintThreshold;
     const byDark = list.slice().sort((a, b) => (b.darkUp ?? 0) - (a.darkUp ?? 0));
@@ -974,9 +974,9 @@ export function decodeSheet(imageData, sheet, opts = {}) {
   // Chữ số in sẵn trên phiếu Bộ có thể giống vệt chì trong ảnh đen trắng.
   // Giữ quy tắc đọc riêng cho SBD/mã đề, không suy ký tự từ nhánh cứu chói.
   const blankKeys = [...decided].filter(([key, d]) => d.state === 'blank'
-    && !(sheet.kind === 'bgd-2025' && /^(sbd|code)\|/.test(key))).map(([key]) => key);
+    && !((sheet.printedDigits || sheet.kind === 'bgd-2025') && /^(sbd|code)\|/.test(key))).map(([key]) => key);
   const faintKeys = [...decided].filter(([key, d]) => d.state === 'faint'
-    && !(sheet.kind === 'bgd-2025' && /^(sbd|code)\|/.test(key))).map(([key]) => key);
+    && !((sheet.printedDigits || sheet.kind === 'bgd-2025') && /^(sbd|code)\|/.test(key))).map(([key]) => key);
   for (const [key, g] of findGlare(gray, w, h, H, groups, blankKeys, fillThreshold, faintKeys)) {
     const old = flags.findIndex((f) => f.key === key && f.type === 'faint');
     if (old >= 0) flags.splice(old, 1);

@@ -3,7 +3,7 @@
  * Cùng layout với bộ đọc OMR nên in ra là đọc được ngay.
  */
 
-import { buildSheet, PAGE } from './layout.js';
+import { buildSheet, PAGE, sheetMeta } from './layout.js';
 
 const FONT = "Arial, 'Segoe UI', 'Helvetica Neue', sans-serif";
 
@@ -75,6 +75,7 @@ export function sheetSVG(kind, opts = {}) {
  * Gọi trực tiếp trong sự kiện click để không bị chặn popup.
  */
 export function printSheets(exam, opts = {}) {
+  if (sheetMeta(exam?.sheetKind)?.sourceUrl) throw new Error('Mở mẫu gốc TNMaker để tải PDF và in.');
   const copies = Math.max(1, Math.min(300, Number(opts.copies) || 1));
   const code = String(opts.code || '').trim();
   const lines = [];

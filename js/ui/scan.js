@@ -831,7 +831,7 @@ export function renderScan(root, ctx) {
     cameraInput.value = '';
   });
 
-  const savedCheck = el('input', { type: 'checkbox', checked: true, 'aria-label': 'Tự lưu ảnh đọc được' });
+  const savedCheck = el('input', { type: 'checkbox', checked: !exam?.sheetKind?.startsWith('tnm-'), 'aria-label': 'Tự lưu ảnh đọc được' });
   autoSaveToggle = savedCheck;
   const autoSaveRow = el(
     'label',
