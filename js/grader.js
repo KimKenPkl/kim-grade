@@ -13,21 +13,23 @@
 
 import { sheetMeta } from './layout.js';
 
+const STANDARD_TF = Object.freeze({ count: 4, ideas: 4, points: Object.freeze([0.1, 0.25, 0.5, 1]) });
+
 export const DEFAULT_SECTIONS = Object.freeze({
   'bgd-2025': Object.freeze({
     part1: Object.freeze({ count: 18, pointsEach: 0.25 }),
-    part2: Object.freeze({ count: 4, ideas: 4, points: Object.freeze([0.1, 0.25, 0.5, 1]) }),
+    part2: STANDARD_TF,
     part3: Object.freeze({ count: 6, pointsEach: 0.25, digits: 4 }),
   }),
   '3part': Object.freeze({
     part1: Object.freeze({ count: 18, pointsEach: 0.25 }),
-    part2: Object.freeze({ count: 4, ideas: 4, points: Object.freeze([0.1, 0.25, 0.5, 1]) }),
+    part2: STANDARD_TF,
     part3: Object.freeze({ count: 6, pointsEach: 0.25, digits: 4 }),
   }),
   // Phiếu 3 phần, mã đề 3 chữ số — cấu trúc câu giống '3part'.
   '3part-3code': Object.freeze({
     part1: Object.freeze({ count: 18, pointsEach: 0.25 }),
-    part2: Object.freeze({ count: 4, ideas: 4, points: Object.freeze([0.1, 0.25, 0.5, 1]) }),
+    part2: STANDARD_TF,
     part3: Object.freeze({ count: 6, pointsEach: 0.25, digits: 4 }),
   }),
   '120q': Object.freeze({
@@ -37,7 +39,7 @@ export const DEFAULT_SECTIONS = Object.freeze({
   }),
   '12-4-6': Object.freeze({
     part1: Object.freeze({ count: 12, pointsEach: 0.25 }),
-    part2: Object.freeze({ count: 4, ideas: 4, points: Object.freeze([0.1, 0.25, 0.5, 1]) }),
+    part2: STANDARD_TF,
     part3: Object.freeze({ count: 6, pointsEach: 0.5, digits: 4 }),
   }),
   // ---------- Mẫu TNMaker ----------
@@ -62,38 +64,35 @@ export const DEFAULT_SECTIONS = Object.freeze({
     part3: Object.freeze({ count: 0, pointsEach: 0, digits: 0 }),
   }),
   'qm-2025': Object.freeze({
-    part1: Object.freeze({ count: 40, pointsEach: 0.125 }),
-    part2: Object.freeze({ count: 8, ideas: 4, points: Object.freeze([0.05, 0.1, 0.15, 0.25]) }),
+    part1: Object.freeze({ count: 40, pointsEach: 0.075 }),
+    part2: STANDARD_TF,
     part3: Object.freeze({ count: 6, pointsEach: 0.5, digits: 4 }),
   }),
   'qm-40-16-12': Object.freeze({
     part1: Object.freeze({ count: 40, pointsEach: 0.075 }),
-    part2: Object.freeze({ count: 16, ideas: 4, points: Object.freeze([0.05, 0.1, 0.15, 0.25]) }),
+    part2: STANDARD_TF,
     part3: Object.freeze({ count: 12, pointsEach: 0.25, digits: 4 }),
   }),
   'unt-2025': Object.freeze({
-    part1: Object.freeze({ count: 40, pointsEach: 0.125 }),
-    part2: Object.freeze({ count: 8, ideas: 4, points: Object.freeze([0.05, 0.1, 0.15, 0.25]) }),
+    part1: Object.freeze({ count: 40, pointsEach: 0.075 }),
+    part2: STANDARD_TF,
     part3: Object.freeze({ count: 6, pointsEach: 0.5, digits: 4 }),
   }),
   'unt-30-8-10': Object.freeze({
     part1: Object.freeze({ count: 30, pointsEach: 0.1 }),
-    part2: Object.freeze({ count: 8, ideas: 4, points: Object.freeze([0.05, 0.1, 0.15, 0.25]) }),
-    part3: Object.freeze({ count: 10, pointsEach: 0.5, digits: 4 }),
+    part2: STANDARD_TF,
+    part3: Object.freeze({ count: 10, pointsEach: 0.3, digits: 4 }),
   }),
 });
 
 /**
- * Thang điểm 10 mặc định cho phiếu tuỳ chỉnh, giữ tỉ lệ đề Bộ (0,25 · 1 · 0,25).
+ * Thang điểm mặc định cho phiếu tuỳ chỉnh, ưu tiên giữ đúng 1 điểm/câu Đ/S.
  * Giáo viên vẫn sửa được điểm từng phần khi tạo bài.
  */
 function customSections({ part1, part2, part3 }) {
   const step = (n, by) => Math.floor(n / by + 1e-9) * by;
-  const weight = part1 * 0.25 + part2 + part3 * 0.25;
-  const each2 = part2
-    ? part1 + part3 ? Math.max(0.05, step(10 / weight, 0.05)) : 10 / part2
-    : 0;
-  const rest = 10 - part2 * each2;
+  // Từ 10 câu Đ/S trở lên, không hạ điểm mỗi câu để ép tổng về 10.
+  const rest = part2 < 10 ? 10 - part2 : (part1 + part3) * 0.25;
   let total3 = part3 ? rest : 0;
   if (part1 && part3) {
     const proportional = (rest * part3) / (part1 + part3);
@@ -102,7 +101,7 @@ function customSections({ part1, part2, part3 }) {
   return {
     part1: { count: part1, pointsEach: part1 ? (rest - total3) / part1 : 0 },
     part2: part2
-      ? { count: part2, ideas: 4, points: [0.1, 0.25, 0.5, 1].map((p) => (p === 1 && !(part1 + part3) ? each2 : round(p * each2, 6))) }
+      ? { ...STANDARD_TF, count: part2, points: [...STANDARD_TF.points] }
       : { count: 0, ideas: 0, points: [] },
     part3: { count: part3, pointsEach: part3 ? total3 / part3 : 0, digits: part3 ? 4 : 0 },
   };

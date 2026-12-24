@@ -7,6 +7,7 @@ import {
   BGD_2025_PREVIEW,
   SHEET_GROUPS,
   STANDARD_SHEET_KINDS,
+  SHEET_KINDS,
   choicesOf,
   codeDigitsOf,
   sheetBadge,
@@ -319,7 +320,7 @@ function openPrintDialog(exam) {
   openModal({ title: 'In phiếu trả lời', subtitle: `${exam.name} · ${sheetBadge(exam.sheetKind)}`, body, footer });
 }
 
-const SHEETS = Object.fromEntries(Object.entries(STANDARD_SHEET_KINDS).map(([kind, meta]) => [kind, meta.label]));
+const SHEETS = Object.fromEntries(Object.entries(SHEET_KINDS).map(([kind, meta]) => [kind, meta.label]));
 const originalSheetLink = () => el('a', {
   class: 'kg-reference', href: BGD_2025_PDF, target: '_blank', rel: 'noopener noreferrer',
   text: 'Mở PDF phiếu gốc Bộ GDĐT ↗',
@@ -342,10 +343,10 @@ const partsLine = (sections) => {
 
 const isCustom = (kind) => sheetMeta(kind)?.layout === 'custom';
 
-/** New exams only use standardized originals. Legacy kinds remain available on existing exams. */
+/** New exams can use any layout with a working OMR reader. */
 export function openExamEditor(examId = null, onSaved = () => {}, sheetKind = null) {
   if (examId) return openAnswerEditor(examId, onSaved);
-  const explicitKind = Object.hasOwn(STANDARD_SHEET_KINDS, sheetKind ?? '') ? sheetKind : null;
+  const explicitKind = sheetMeta(sheetKind) ? sheetKind : null;
   let currentKind = explicitKind || 'bgd-2025';
   let prevKind = currentKind;
   let picked = true;
@@ -382,6 +383,7 @@ export function openExamEditor(examId = null, onSaved = () => {}, sheetKind = nu
     back.onclick = () => showSetup();
     const itemsOf = () => [
       ...(pickGroup === 'TN' || pickGroup === 'UNT' ? [['bgd-2025', sheetMeta('bgd-2025')]] : []),
+      ...Object.entries(SHEET_KINDS).filter(([, meta]) => meta.legacy && meta.group === pickGroup),
       ...TNMAKER_CATALOG.flatMap((template) => {
         const { id, kind } = template;
         const group = id.startsWith('QM_') ? 'QM' : /^(UNT|HSG)_/.test(id) ? 'UNT' : 'TN';
@@ -399,7 +401,7 @@ export function openExamEditor(examId = null, onSaved = () => {}, sheetKind = nu
     if (!hasChoices(pickChoices)) pickChoices = hasChoices(4) ? 4 : 5;
     const items = itemsOf().filter(([, meta]) => meta.codeDigits === pickDigits && meta.choices === pickChoices);
 
-    const groups = SHEET_GROUPS.filter((g) => Object.values(STANDARD_SHEET_KINDS).some((meta) => meta.group === g.id));
+    const groups = SHEET_GROUPS.filter((g) => Object.values(SHEET_KINDS).some((meta) => meta.group === g.id));
     const tabs = el('div', { class: 'kg-pick-tabs', role: 'tablist', 'aria-label': 'Nhóm mẫu phiếu' },
       ...groups.map((g) => el('button', {
         type: 'button', role: 'tab', class: 'kg-pick-tab',
@@ -424,7 +426,7 @@ export function openExamEditor(examId = null, onSaved = () => {}, sheetKind = nu
       dataset: { kind },
       'aria-pressed': String(picked && kind === currentKind),
       onclick: () => {
-        if (!Object.hasOwn(STANDARD_SHEET_KINDS, kind)) { openTNMakerPrint(kind); return; }
+        if (!sheetMeta(kind)) { openTNMakerPrint(kind); return; }
         picked = true; currentKind = prevKind = kind; showSetup();
       },
     },
@@ -534,7 +536,7 @@ export function openExamEditor(examId = null, onSaved = () => {}, sheetKind = nu
           el('span', { class: 'kg-prow-val', text: `tối đa ${BGD_2025_CAPACITY[part]} câu` })));
       } else {
         const enabled = el('input', { type: 'checkbox', class: 'kg-tnm-switch', role: 'switch', 'aria-label': `Dùng Phần ${L}`, checked: true });
-        const limit = kind === 'bgd-2025' ? BGD_2025_CAPACITY[part] : s.count;
+        const limit = kind === 'bgd-2025' ? BGD_2025_CAPACITY[part] : (meta.parts?.[part] ?? s.count);
         const countInput = limit
           ? el('input', { type: 'number', inputmode: 'numeric', min: 1, max: limit, step: 1, value: s.count, required: true, 'aria-label': `Số câu Phần ${L}` })
           : null;

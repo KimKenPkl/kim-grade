@@ -69,7 +69,7 @@ export function openSheetCustomizer(exam) {
     native: true, wide: true, title: 'Chỉnh và in phiếu tô',
     body: el('div', { class: 'form-grid cols-2' },
       el('div', { class: 'form-grid' }, field('Dòng đầu phiếu', title), field('Dòng phụ', subtitle), field('Số bản in', copies),
-        el('p', { class: 'muted', text: 'Phiếu KIM cũ: chỉ dùng lại cho bài đã tạo, không phải mẫu TNMaker. Không thay đổi ô tô và mốc. In A4 ở 100%.' })), preview),
+        el('p', { class: 'muted', text: 'Phiếu KIM, không phải mẫu TNMaker. Không thay đổi ô tô và mốc. In A4 ở 100%.' })), preview),
     footer: el('button', { type: 'button', class: 'btn btn-primary', text: 'In A4 / Lưu PDF', onclick: () => {
       if (!copies.reportValidity()) return;
       try { printSheets(exam, { copies: copies.valueAsNumber, headerLines: headerLines() }); }
@@ -109,9 +109,10 @@ export function openTemplateGallery(ctx) {
   filter.addEventListener('change', () => {
     for (const card of grid.children) card.hidden = !!filter.value && card.dataset.group !== filter.value;
   });
-  const legacy = el('details', {}, el('summary', { text: 'Phiếu KIM cũ — chỉ giữ tương thích bài đã tạo' }),
-    el('p', { class: 'muted small', text: 'Không dùng các bố cục này để tạo bài mới. Bài cũ vẫn mở, chấm và in lại theo đúng bố cục cũ; không tự chuyển tọa độ sang TNMaker.' }),
-    el('ul', {}, ...Object.entries(SHEET_KINDS).filter(([, meta]) => meta.legacy).map(([, meta]) => el('li', { text: meta.label }))));
+  const legacy = el('details', {}, el('summary', { text: 'Mẫu phiếu KIM' }),
+    el('p', { class: 'muted small', text: 'Tạo kỳ thi và chấm theo đúng bố cục KIM. Không dùng phiếu TNMaker thay thế.' }),
+    el('ul', {}, ...Object.entries(SHEET_KINDS).filter(([, meta]) => meta.legacy).map(([kind, meta]) =>
+      el('li', {}, el('span', { text: `${meta.label} ` }), create(kind)))));
   openModal({
     title: 'Mẫu phiếu',
     className: 'tpl-dialog',

@@ -2160,7 +2160,7 @@ test('Phiếu tuỳ chỉnh: 5 lựa chọn, thiếu phần, mã 3 số và cấ
   }
 });
 
-test('Phiếu tuỳ chỉnh: cả ba phần luôn có điểm khi Phần II chiếm gần hết thang 10', () => {
+test('Phiếu tuỳ chỉnh: không hạ điểm mỗi câu Đ/S để ép đề nhiều câu về thang 10', () => {
   const counts = ['1-28-1', '1-39-1', '1-39-2', '1-39-3', '2-39-1', '2-39-2', '3-39-1'];
   for (const count of counts) {
     for (const variant of ['a4-m3', 'a4-m4', 'a5-m3', 'a5-m4']) {
@@ -2168,7 +2168,9 @@ test('Phiếu tuỳ chỉnh: cả ba phần luôn có điểm khi Phần II chi�
       const sections = cloneSections(kind);
       assert.ok(sections.part1.pointsEach > 0, kind);
       assert.ok(sections.part3.pointsEach > 0, kind);
-      assert.equal(totalMax({ sections }), 10, kind);
+      const expectedMax = sections.part2.count + (sections.part1.count + sections.part3.count) * 0.25;
+      assert.deepEqual(sections.part2.points, [0.1, 0.25, 0.5, 1]);
+      assert.equal(totalMax({ sections }), expectedMax, kind);
       const code = variant.endsWith('m3') ? '001' : '0001';
       const key = {
         part1: Array(sections.part1.count).fill(variant.startsWith('a5') ? 'E' : 'A'),
@@ -2179,11 +2181,24 @@ test('Phiếu tuỳ chỉnh: cả ba phần luôn có điểm khi Phần II chi�
       const answers = { ...key, part2: key.part2.map((answer) => [...answer]) };
       const full = gradeResult(exam, code, answers);
       const blank = gradeResult(exam, code, { ...answers, part3: [] });
-      assert.equal(full.score, 10, kind);
-      assert.equal(blank.max, 10, kind);
+      assert.equal(full.score, expectedMax, kind);
+      assert.equal(blank.max, expectedMax, kind);
       assert.ok(blank.score < full.score, `${kind}: bỏ trống Phần III phải mất điểm`);
       assert.ok(full.detail.part3.every((item) => item.points > 0), kind);
     }
+  }
+});
+
+test('Mẫu có Đ/S dùng chung thang 0 / 0,1 / 0,25 / 0,5 / 1, mặc định 4 câu', () => {
+  for (const kind of Object.keys(SHEET_KINDS)) {
+    const sections = cloneSections(kind);
+    if (!sections.part2.count) continue;
+    assert.equal(sections.part2.count, 4, kind);
+    const exam = { sections, keys: { '101': { part2: ['DDDD'] } } };
+    [0, 0.1, 0.25, 0.5, 1].forEach((expected, hit) => {
+      const got = gradeResult(exam, '101', { part2: [Array(hit).fill('D')] });
+      assert.equal(got.detail.part2[0].points, expected, `${kind}: ${hit} ý`);
+    });
   }
 });
 
@@ -2214,7 +2229,7 @@ test('Thư viện TNMaker: 32 artwork gốc, PDF có hash và đủ tài nguyên
   }
 });
 
-test('Tạo bài mới chỉ dùng mẫu chuẩn; bài cũ và phiếu tự chọn không bị đổi tọa độ', () => {
+test('Mẫu gốc, mẫu KIM và phiếu tự chọn giữ nguyên tọa độ chấm', () => {
   assert.ok(STANDARD_SHEET_KINDS['bgd-2025']);
   assert.equal(STANDARD_SHEET_KINDS['3part'], undefined);
   assert.equal(STANDARD_SHEET_KINDS['mc-20-5'], undefined);

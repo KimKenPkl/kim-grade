@@ -92,7 +92,22 @@ def main():
             page.keyboard.press('Escape')
             expect(printing).to_be_hidden()
 
-            # New picker exposes only originals; fewer active questions must not
+            # KIM layouts with an OMR reader can also create exams.
+            page.get_by_role('button', name='Tạo bài mới').click()
+            page.get_by_role('button', name='Đổi', exact=True).click()
+            kim_picker = page.get_by_role('dialog', name='Chọn mẫu phiếu', exact=True)
+            kim_picker.get_by_role('tab', name='QM', exact=True).click()
+            kim_picker.locator('[data-kind="3part"]').click()
+            kim = page.get_by_role('dialog', name='Tạo bài chấm', exact=True)
+            expect(kim.get_by_label('Số câu Phần II', exact=True)).to_have_value('4')
+            kim.get_by_label('Tên bài chấm').fill('Mẫu KIM 3 phần')
+            kim.get_by_role('button', name='Tạo bài chấm', exact=True).click()
+            expect(page.get_by_role('dialog', name='Đáp án', exact=True)).to_be_visible()
+            assert page.evaluate("""async () => (await import('/js/state.js')).state.exams
+                .find(e => e.name === 'Mẫu KIM 3 phần').sheetKind""") == '3part'
+            page.keyboard.press('Escape')
+
+            # Fewer active questions must not
             # create or redraw another sheet.
             page.get_by_role('button', name='Tạo bài mới').click()
             page.get_by_role('button', name='Đổi', exact=True).click()
