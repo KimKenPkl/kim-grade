@@ -1,5 +1,6 @@
 """Exercise automatic capture and decode with a synthetic browser camera."""
 from playwright.sync_api import expect, sync_playwright
+from time import perf_counter
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch()
@@ -61,10 +62,11 @@ with sync_playwright() as pw:
     assert dialog.bounding_box()['height'] >= 834
     expect(page.locator('.camera-status')).to_contain_text('bốn ô đen')
     assert page.evaluate('window.cameraResult === null')
+    started = perf_counter()
     page.evaluate('window.drawSheet = true')
     page.wait_for_function('window.cameraResult !== null', timeout=15000)
     assert page.evaluate('window.rejectedSnapshot')
     assert page.evaluate('window.cameraResult') == {
         'sbd': '00123456', 'code': '0101', 'first': 'A', 'score': 0.25, 'stopped': True,
     }, page.evaluate('window.cameraResult')
-    print('Camera: blank frame ignored, changed snapshot rejected, retry captured and decoded correctly')
+    print(f'Camera: blank snapshot rejected, retry captured and scored correctly ({(perf_counter()-started)*1000:.0f} ms)')

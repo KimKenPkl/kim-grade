@@ -3,6 +3,8 @@ import { detectMarkers } from '../omr.js';
 import { PAGE } from '../layout.js';
 import { detectDeviceProfile } from '../device.js';
 
+const CONFIRM_FRAME_MS = 80;
+
 // Map a centered A4 guide over an object-fit: cover video back to sensor pixels.
 export function cameraCrop(viewWidth, viewHeight, width, height, margin = 1) {
   const ratio = PAGE.w / PAGE.h;
@@ -84,8 +86,10 @@ export function openLiveCamera({ sheet, onCapture, onFallback }) {
 
   function draw(crop, limit) {
     const scale = Math.min(1, limit * crop.grow / crop.sh);
-    canvas.width = Math.max(1, Math.round(crop.sw * scale));
-    canvas.height = Math.max(1, Math.round(crop.sh * scale));
+    const width = Math.max(1, Math.round(crop.sw * scale));
+    const height = Math.max(1, Math.round(crop.sh * scale));
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
     ctx.drawImage(video, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, canvas.width, canvas.height);
   }
 
@@ -101,7 +105,7 @@ export function openLiveCamera({ sheet, onCapture, onFallback }) {
         stable = 0;
         frame.classList.remove('is-locked');
         status.textContent = 'Phiếu vừa lệch hoặc ảnh bị nhòe. Giữ yên để chụp lại.';
-        timeout = setTimeout(tick, interval);
+        timeout = setTimeout(tick, CONFIRM_FRAME_MS);
         return;
       }
     }
@@ -125,9 +129,9 @@ export function openLiveCamera({ sheet, onCapture, onFallback }) {
   }
   shutter.onclick = () => capture();
 
-  function readFrameMarkers(maxWidth, fastOnly = true) {
+  function readFrameMarkers(image, maxWidth, fastOnly = true) {
     try {
-      return detectMarkers(ctx.getImageData(0, 0, canvas.width, canvas.height), sheet, { fastOnly, maxWidth });
+      return detectMarkers(image, sheet, { fastOnly, maxWidth });
     } catch {
       return [];
     }
@@ -136,7 +140,8 @@ export function openLiveCamera({ sheet, onCapture, onFallback }) {
   function hasCaptureLock() {
     const maxWidth = Math.min(canvas.width, profile.scanMaxWidth);
     const scaledHeight = Math.max(1, Math.round(canvas.height * maxWidth / canvas.width));
-    return markersAligned(readFrameMarkers(maxWidth, false), sheet.markers, maxWidth, scaledHeight);
+    const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    return markersAligned(readFrameMarkers(image, maxWidth, false), sheet.markers, maxWidth, scaledHeight);
   }
 
   function tick() {
@@ -147,13 +152,14 @@ export function openLiveCamera({ sheet, onCapture, onFallback }) {
       shutter.disabled = false;
       draw(crop, profile.cameraDecodeHeight);
       const started = performance.now();
-      let points = readFrameMarkers(canvas.width);
+      const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      let points = readFrameMarkers(image, canvas.width);
       let aligned = markersAligned(points, sheet.markers, canvas.width, canvas.height);
       // Try the photo reader's contrast correction after consecutive misses.
       // Also use it to confirm a lock that required the fallback.
       if (!aligned && (previous || ++misses >= 3)) {
         misses = 0;
-        points = readFrameMarkers(canvas.width, false);
+        points = readFrameMarkers(image, canvas.width, false);
         aligned = markersAligned(points, sheet.markers, canvas.width, canvas.height);
       }
       if (aligned) misses = 0;
@@ -169,7 +175,9 @@ export function openLiveCamera({ sheet, onCapture, onFallback }) {
       if (status.textContent !== message) status.textContent = message;
       if (stable >= 2) { capture(true); return; }
     }
-    timeout = setTimeout(tick, interval);
+    // A locked sheet only needs the next distinct frame. Keep the slower,
+    // adaptive interval when searching so the camera preview stays responsive.
+    timeout = setTimeout(tick, previous ? CONFIRM_FRAME_MS : interval);
   }
 
   (async () => {

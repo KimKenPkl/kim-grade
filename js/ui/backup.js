@@ -12,7 +12,7 @@ import {
   refreshDriveToken,
 } from '../sync.js';
 
-const VERSION = '1.12.0';
+const VERSION = '1.13.0';
 const REPO = 'https://github.com/KimKenPkl/kim-grade';
 let stopDrive = null;
 
