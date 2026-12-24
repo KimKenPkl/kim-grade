@@ -22,7 +22,9 @@ param(
   # Nơi đặt APK. Mặc định: Downloads\cham-phieu-android
   [string]$OutDir = (Join-Path $env:USERPROFILE 'Downloads\cham-phieu-android'),
   # Giữ lại thư mục build tạm để soi lỗi.
-  [switch]$KeepWork
+  [switch]$KeepWork,
+  # Client ID công khai loại Android, thuộc cùng dự án Google Cloud với web.
+  [string]$DriveAndroidClientId = $env:KIM_GRADE_ANDROID_CLIENT_ID
 )
 
 $ErrorActionPreference = 'Stop'
@@ -67,6 +69,9 @@ $env:PATH = "$jdk\bin;$env:PATH"
 # Lấy versionName từ manifest để đặt tên APK.
 $versionName = '1.0'
 $rawManifest = Get-Content $manifest -Raw -Encoding UTF8
+if ($DriveAndroidClientId -and $DriveAndroidClientId -cnotmatch '^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$') {
+  Fail 'DriveAndroidClientId không đúng định dạng Google OAuth Client ID.'
+}
 if ($rawManifest -match 'android:versionName="([^"]+)"') { $versionName = $Matches[1] }
 $apkName = "kim-grade-$versionName.apk"
 
@@ -100,10 +105,31 @@ try {
   Write-Host "   $webFiles tệp web đã nhúng"
 
   Write-Host "== aapt: đóng gói tài nguyên ==" -ForegroundColor Cyan
+  $buildRes = Join-Path $work 'res'
+  Copy-Item (Join-Path $android 'res') $buildRes -Recurse
+  $buildManifest = Join-Path $work 'AndroidManifest.xml'
+  if ($DriveAndroidClientId) {
+    $clientPrefix = $DriveAndroidClientId.Split('.')[0]
+    $scheme = "com.googleusercontent.apps.$clientPrefix"
+    $filter = @"
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="$scheme" />
+      </intent-filter>
+"@
+    $rawManifest = $rawManifest.Replace('</activity>', "$filter`n    </activity>")
+  } else {
+    Write-Warning 'APK chua cau hinh Android OAuth Client ID; cham offline van hoat dong.'
+  }
+  Set-Content $buildManifest $rawManifest -Encoding utf8
+  Set-Content (Join-Path $buildRes 'values\drive.xml') `
+    "<resources><string name=`"drive_android_client_id`" translatable=`"false`">$DriveAndroidClientId</string></resources>" -Encoding utf8
   $unsigned = Join-Path $work 'unsigned.apk'
   & (Join-Path $bt 'aapt.exe') package -f `
-    -M $manifest `
-    -S (Join-Path $android 'res') `
+    -M $buildManifest `
+    -S $buildRes `
     -A (Join-Path $work 'assets') `
     -I $androidJar `
     -F $unsigned
@@ -111,7 +137,7 @@ try {
 
   Write-Host "== javac: biên dịch MainActivity ==" -ForegroundColor Cyan
   & (Join-Path $jdk 'bin\javac.exe') -encoding UTF-8 -source 8 -target 8 `
-    -classpath $androidJar -d $classesDir (Join-Path $android 'MainActivity.java')
+    -classpath $androidJar -d $classesDir (Get-ChildItem $android -Filter '*.java' | ForEach-Object FullName)
   Check-Native 'javac'
 
   Write-Host "== d8: chuyển sang dex ==" -ForegroundColor Cyan

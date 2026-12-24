@@ -87,3 +87,17 @@ Nhớ tăng `android:versionCode` / `android:versionName` trong
 
 APK ký bằng khóa thử (self-signed) nên hệ thống sẽ cảnh báo nguồn không xác định —
 đúng như dự kiến cho bản phát tay, không qua Play Store.
+# Google Drive trên Android (từ 1.12)
+
+1. Trong **Google Auth Platform → Clients** của cùng dự án `KIMgrade` đang dùng cho web, tạo client loại **Android**. Package: `vn.champhieu.app`; SHA-1 của APK hiện tại: `28:38:05:AE:C2:93:D7:DF:07:BA:A5:6C:22:05:03:0D:96:4D:59:34`. Nếu ký bằng khóa khác, dùng SHA-1 của khóa đó.
+2. Trong **Advanced settings** của client Android, bật **Custom URI scheme** (Google tắt mặc định). Giữ Drive API và danh sách Test users của cùng dự án. Không dùng Client ID loại Web cho bước này.
+3. Build với Client ID công khai, không cần `client_secret`:
+
+   ```powershell
+   pwsh -File scripts/build-android.ps1 -DriveAndroidClientId '<ANDROID_CLIENT_ID>'
+   ```
+
+   Cũng có thể đặt biến `KIM_GRADE_ANDROID_CLIENT_ID`. Không truyền ID thì vẫn build được APK để chấm ngoại tuyến, nhưng không thể kết nối Drive.
+4. Cài đè APK đã ký bằng cùng khóa, mở **Sao lưu & cài đặt → Kết nối Google Drive**, chọn Gmail đã thử trên web. Chrome phải được cài và bật. Kiểm tra APK thấy thư mục/bài đã tạo trên web và đồng bộ hai chiều trước khi phát hành; không dùng dữ liệu lớp thật trong lượt thử đầu tiên.
+
+Luồng Android chỉ xin `drive.file`, xác thực qua Chrome Custom Tabs + PKCE S256. Mã xác thực được đổi ở lớp native; access token chỉ giữ trong bộ nhớ và cần kết nối lại khi hết phiên. Giữ bản web và APK trong cùng dự án OAuth để kiểm thử quyền truy cập tệp đã tạo trước đó.

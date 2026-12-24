@@ -1,8 +1,8 @@
 /**
  * Google Drive cá nhân cho KIM Grade - chỉ dùng scope drive.file.
  *
- * - Đăng nhập bằng Google Identity Services (OAuth Token Model), nạp thư viện
- *   động khi người dùng bấm kết nối nên app vẫn chạy offline bình thường.
+ * - Đăng nhập bằng Google Identity Services trên web hoặc Chrome Custom Tabs
+ *   trong APK. Chỉ yêu cầu đăng nhập khi người dùng bấm kết nối.
  * - Token chỉ giữ trong bộ nhớ của tab; kết nối (email, thư mục) lưu localStorage.
  * - Không lưu client_secret trong app. Không đọc phần còn lại của Drive:
  *   scope drive.file chỉ thấy tệp/thư mục do chính app này tạo.
@@ -101,7 +101,41 @@ export function tokenExpiresAt() {
   return token?.expiresAt || 0;
 }
 
-// ------------------------------------------------------------------ OAuth GIS
+// ------------------------------------------------------------------ OAuth
+
+let nativeRequest = null;
+
+function requestNativeToken() {
+  if (nativeRequest) return nativeRequest;
+  const id = [...globalThis.crypto.getRandomValues(new Uint8Array(16))]
+    .map((byte) => byte.toString(16).padStart(2, '0')).join('');
+  nativeRequest = new Promise((resolve, reject) => {
+    const finish = (error, response) => {
+      clearTimeout(timer);
+      globalThis.removeEventListener('message', onMessage);
+      if (error) reject(error);
+      else resolve(response);
+    };
+    const onMessage = (event) => {
+      // Native WebMessage doesn't have a sender window. Java pins the target
+      // origin; the random ID binds this reply to the current request.
+      if (!event.isTrusted || event.source !== null || typeof event.data !== 'string') return;
+      let response;
+      try { response = JSON.parse(event.data); } catch { return; }
+      if (response?.type !== 'kim-grade-drive-oauth' || response.id !== id) return;
+      if (typeof response.error === 'string') finish(new Error(response.error));
+      else finish(null, response);
+    };
+    const timer = setTimeout(() => finish(new Error('Đăng nhập Google đã hết thời gian chờ.')), 185_000);
+    globalThis.addEventListener('message', onMessage);
+    try {
+      globalThis.CPNative.authorizeDrive(id);
+    } catch (error) {
+      finish(error);
+    }
+  }).finally(() => { nativeRequest = null; });
+  return nativeRequest;
+}
 
 function loadGis() {
   const existing = globalThis.google?.accounts?.oauth2?.initTokenClient;
@@ -138,7 +172,19 @@ function loadGis() {
  * Xin token truy cập. `prompt`: '' (im lặng nếu đã đồng ý), 'consent',
  * 'select_account' (đổi tài khoản). Chỉ gọi trực tiếp trong thao tác người dùng.
  */
-export async function requestToken({ prompt = '' } = {}) {
+async function acquireToken(prompt) {
+  if (globalThis.CPNative) {
+    if (typeof globalThis.CPNative.authorizeDrive !== 'function') {
+      throw new Error('APK này chưa hỗ trợ Google Drive. Hãy dùng bản web hoặc nâng cấp APK.');
+    }
+    const response = await requestNativeToken();
+    const seconds = response?.expires_in;
+    if (typeof response?.access_token !== 'string' || !response.access_token
+        || !Number.isSafeInteger(seconds) || seconds <= 60) {
+      throw new Error('Google Drive không trả về phiên đăng nhập hợp lệ.');
+    }
+    return { accessToken: response.access_token, expiresAt: Date.now() + seconds * 1000 };
+  }
   const oauth2 = await loadGis();
   return new Promise((resolve, reject) => {
     let done = false;
@@ -156,12 +202,10 @@ export async function requestToken({ prompt = '' } = {}) {
         callback: (resp) => {
           if (resp?.access_token) {
             const seconds = Math.max(60, Number(resp.expires_in) || 3600);
-            token = {
+            finish(null, {
               accessToken: String(resp.access_token),
               expiresAt: Date.now() + seconds * 1000,
-            };
-            emit();
-            finish(null, token);
+            });
           } else if (resp?.error === 'access_denied') {
             finish(new Error('Chưa đồng ý quyền Google Drive cho KIM Grade.'));
           } else {
@@ -185,6 +229,21 @@ export async function requestToken({ prompt = '' } = {}) {
       finish(err);
     }
   });
+}
+
+export async function requestToken({ prompt = '' } = {}) {
+  const current = getConnection();
+  const candidate = await acquireToken(prompt);
+  if (current) {
+    const user = await readUser(candidate.accessToken);
+    if (String(user.emailAddress || '').trim().toLowerCase() !== current.email.toLowerCase()) {
+      throw new Error('Hãy chọn tài khoản Drive đang kết nối hoặc dùng nút Đổi tài khoản Drive.');
+    }
+  }
+  if (getConnection() !== current) throw authError();
+  token = candidate;
+  emit();
+  return token;
 }
 
 /** Lấy token đang hiệu lực. `interactive: true` mới được mở cửa sổ Google. */
@@ -233,8 +292,8 @@ async function readError(res) {
   return error;
 }
 
-async function authFetch(url, options = {}) {
-  const accessToken = await ensureToken({ interactive: false });
+async function authFetch(url, options = {}, candidateToken) {
+  const accessToken = candidateToken ?? await ensureToken({ interactive: false });
   const res = await globalThis.fetch(url, {
     ...options,
     headers: {
@@ -243,15 +302,17 @@ async function authFetch(url, options = {}) {
     },
   });
   if (res.status === 401) {
-    token = null;
-    emit();
+    if (!candidateToken && token?.accessToken === accessToken) {
+      token = null;
+      emit();
+    }
     throw authError();
   }
   return res;
 }
 
 /** Liệt kê tệp/thư mục do app tạo (drive.file chỉ trả về tệp của app này). */
-export async function listFiles() {
+export async function listFiles(candidateToken) {
   const out = [];
   let pageToken = '';
   for (let page = 0; page < 20; page += 1) {
@@ -262,7 +323,7 @@ export async function listFiles() {
       spaces: 'drive',
     });
     if (pageToken) params.set('pageToken', pageToken);
-    const res = await authFetch(`${API}/files?${params.toString()}`);
+    const res = await authFetch(`${API}/files?${params.toString()}`, {}, candidateToken);
     if (!res.ok) throw await readError(res);
     const data = await res.json();
     out.push(...(data.files || []));
@@ -280,8 +341,8 @@ export function isAppFile(file, kind, examKey) {
 }
 
 /** Tìm hoặc tạo thư mục "KIM Grade" do app sở hữu. */
-export async function ensureFolder() {
-  const files = await listFiles();
+export async function ensureFolder(candidateToken) {
+  const files = await listFiles(candidateToken);
   const found = files.find(
     (f) => isAppFile(f, 'root') && f.mimeType === FOLDER_MIME && !f.trashed
   );
@@ -294,11 +355,17 @@ export async function ensureFolder() {
       mimeType: FOLDER_MIME,
       appProperties: { app: APP_TAG, kind: 'root' },
     }),
-  });
+  }, candidateToken);
   if (!res.ok) throw await readError(res);
   const data = await res.json();
   if (!data?.id) throw new Error('Không tạo được thư mục KIM Grade trên Drive.');
   return data.id;
+}
+
+async function readUser(accessToken) {
+  const res = await authFetch(`${API}/about?fields=${encodeURIComponent('user(displayName,emailAddress,permissionId)')}`, {}, accessToken);
+  if (!res.ok) throw await readError(res);
+  return (await res.json())?.user || {};
 }
 
 /**
@@ -306,13 +373,18 @@ export async function ensureFolder() {
  * Dữ liệu cũ trên Drive của tài khoản trước không bị chuyển hay xoá.
  */
 export async function connect({ selectAccount = false } = {}) {
-  await requestToken({ prompt: selectAccount ? 'select_account' : '' });
-  const res = await authFetch(`${API}/about?fields=${encodeURIComponent('user(displayName,emailAddress,permissionId)')}`);
-  if (!res.ok) throw await readError(res);
-  const user = (await res.json())?.user || {};
+  const current = getConnection();
+  const candidate = await acquireToken(selectAccount ? 'select_account' : '');
+  const user = await readUser(candidate.accessToken);
   const email = String(user.emailAddress || '').trim();
   if (!email) throw new Error('Không đọc được email tài khoản Google.');
-  const folderId = await ensureFolder();
+  if (current && !selectAccount && email.toLowerCase() !== current.email.toLowerCase()) {
+    throw new Error('Hãy chọn tài khoản Drive đang kết nối hoặc dùng nút Đổi tài khoản Drive.');
+  }
+  if (getConnection() !== current) throw authError();
+  const folderId = await ensureFolder(candidate.accessToken);
+  if (getConnection() !== current) throw authError();
+  token = candidate;
   saveConn({
     email,
     displayName: String(user.displayName || ''),

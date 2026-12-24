@@ -2477,6 +2477,59 @@ await testAsync('KIM Vault lên Drive: đọc lại lệch SHA-256 thì giữ ng
   }
 });
 
+await testAsync('Drive Android: phản hồi bridge đúng yêu cầu, không đổi tài khoản âm thầm', async () => {
+  const saved = {
+    fetch: globalThis.fetch,
+    addEventListener: globalThis.addEventListener,
+    removeEventListener: globalThis.removeEventListener,
+    CPNative: globalThis.CPNative,
+  };
+  const messages = new Set();
+  const folder = { id: 'existing-root', mimeType: 'application/vnd.google-apps.folder',
+    appProperties: { app: 'kim-grade', kind: 'root' } };
+  globalThis.addEventListener = (type, cb) => { assert.equal(type, 'message'); messages.add(cb); };
+  globalThis.removeEventListener = (type, cb) => { assert.equal(type, 'message'); messages.delete(cb); };
+  globalThis.CPNative = { authorizeDrive(id) {
+    assert.match(id, /^[0-9a-f]{32}$/);
+    const reply = { type: 'kim-grade-drive-oauth', id, access_token: 'native-token', expires_in: 3600 };
+    for (const receive of [...messages]) {
+      receive({ isTrusted: false, source: null, data: JSON.stringify({ ...reply, error: 'synthetic' }) });
+      receive({ isTrusted: true, source: {}, data: JSON.stringify({ ...reply, error: 'window' }) });
+      receive({ isTrusted: true, source: null, data: JSON.stringify({ ...reply, id: 'other', error: 'old' }) });
+      receive({ isTrusted: true, source: null, data: JSON.stringify(reply) });
+    }
+  } };
+  globalThis.fetch = async (url, options) => {
+    const u = new URL(url);
+    assert.equal(u.hostname, 'www.googleapis.com');
+    assert.equal(options.headers.Authorization, 'Bearer native-token');
+    assert.ok(!options.method, 'không tạo thư mục mới khi đã có thư mục Drive');
+    return Response.json(u.pathname.endsWith('/about')
+      ? { user: { emailAddress: 'teacher@example.com' } } : { files: [folder] });
+  };
+  try {
+    driveApi.__setTestStateForTest({ token: null, conn: null });
+    assert.equal((await driveApi.connect()).folderId, 'existing-root');
+    assert.equal(await driveApi.ensureToken(), 'native-token');
+    assert.equal(messages.size, 0);
+    driveApi.__setTestStateForTest({ token: 'previous', conn: { email: 'old@example.com', folderId: 'old-root' } });
+    await assert.rejects(() => driveApi.connect(), /Đổi tài khoản Drive/);
+    await assert.rejects(() => driveApi.requestToken(), /Đổi tài khoản Drive/);
+    assert.equal(driveApi.getConnection().folderId, 'old-root');
+    assert.equal(await driveApi.ensureToken(), 'previous');
+    assert.equal((await driveApi.switchAccount()).folderId, 'existing-root');
+    globalThis.CPNative.authorizeDrive = undefined;
+    await assert.rejects(() => driveApi.requestToken(), /APK này chưa hỗ trợ/);
+    assert.equal(messages.size, 0);
+  } finally {
+    driveApi.__setTestStateForTest({ token: null, conn: null });
+    for (const [key, val] of Object.entries(saved)) {
+      if (val === undefined) delete globalThis[key];
+      else globalThis[key] = val;
+    }
+  }
+});
+
 console.log(`\n${passed} test đạt, ${failures.length} lỗi`);
 if (failures.length) {
   for (const f of failures) {

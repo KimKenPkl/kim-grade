@@ -413,6 +413,7 @@ export function mergeSyncDoc({
 let store = null;
 let runtime = { state: 'idle', message: '', error: '' };
 let syncing = false;
+let connectingDrive = false;
 let resyncAfter = false; // có thay đổi/thao tác trong lúc đang đồng bộ -> chạy tiếp khi xong
 let changeGeneration = 0; // tăng mỗi khi dữ liệu đổi, để không xoá mất thay đổi giữa chừng
 let timer = null;
@@ -941,7 +942,7 @@ async function adoptRemoteExam({ examKey, doc, files }) {
 /** Đồng bộ ngay (kéo + đẩy). `interactive: true` cho phép xin lại token Google. */
 export async function syncNow({ interactive = false } = {}) {
   loadStore();
-  if (syncing) return { skipped: true, conflicts: conflictList().length };
+  if (syncing || connectingDrive) return { skipped: true, conflicts: conflictList().length };
   if (!drive.isConnected()) {
     runtime = { state: 'error', message: '', error: 'Chưa kết nối Google Drive. Hãy bấm Kết nối Google Drive.' };
     emitStatus();
@@ -1073,7 +1074,16 @@ function scheduleSync(ms = 1400) {
 // ------------------------------------------------------------------ kết nối / ngắt / xử lý xung đột
 
 export async function connectDrive({ selectAccount = false } = {}) {
-  const conn = await drive.connect({ selectAccount: !!selectAccount });
+  if (syncing || connectingDrive) {
+    throw new Error('Đang kết nối hoặc đồng bộ Drive. Hãy thử lại khi thao tác kết thúc.');
+  }
+  connectingDrive = true;
+  let conn;
+  try {
+    conn = await drive.connect({ selectAccount: !!selectAccount });
+  } finally {
+    connectingDrive = false;
+  }
   emitStatus();
   try {
     await syncNow({ interactive: false });

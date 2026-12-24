@@ -79,6 +79,7 @@ public final class MainActivity extends Activity {
   private ValueCallback<Uri[]> chooser;
   private PermissionRequest cameraRequest;
   private boolean resumed = false;
+  private DriveOAuth driveOAuth;
 
   /** Dữ liệu chờ lưu qua SAF. */
   private byte[] exportBytes;
@@ -90,6 +91,8 @@ public final class MainActivity extends Activity {
     FrameLayout root = new FrameLayout(this);
     root.setBackgroundColor(0xFFFDF8F5);
     web = new WebView(this);
+    int clientId = getResources().getIdentifier("drive_android_client_id", "string", getPackageName());
+    driveOAuth = new DriveOAuth(this, web, clientId == 0 ? "" : getString(clientId));
     web.setBackgroundColor(0xFFFDF8F5);
     root.addView(web, new FrameLayout.LayoutParams(
         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -128,6 +131,7 @@ public final class MainActivity extends Activity {
       @Override
       public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
         denyPendingCamera();
+        driveOAuth.clear();
       }
 
       @Override
@@ -397,11 +401,19 @@ public final class MainActivity extends Activity {
   protected void onResume() {
     super.onResume();
     resumed = true;
+    driveOAuth.onResume();
+  }
+
+  @Override
+  protected void onNewIntent(Intent intent) {
+    super.onNewIntent(intent);
+    driveOAuth.onRedirect(intent);
   }
 
   @Override
   protected void onPause() {
     resumed = false;
+    driveOAuth.onPause();
     // Đóng camera trong trang khi app ra sau — trừ lúc đang chờ hộp thoại quyền.
     if (web != null && cameraRequest == null) {
       web.evaluateJavascript("window.dispatchEvent(new Event('pagehide'))", null);
@@ -549,6 +561,7 @@ public final class MainActivity extends Activity {
 
   @Override
   protected void onDestroy() {
+    driveOAuth.clear();
     denyPendingCamera();
     if (chooser != null) chooser.onReceiveValue(null);
     clearExport();
@@ -571,6 +584,13 @@ public final class MainActivity extends Activity {
     private volatile boolean collecting = false;
     private String fileName = "kim-grade-export";
     private String fileMime = "application/octet-stream";
+
+    @JavascriptInterface
+    public void authorizeDrive(String requestId) {
+      runOnUiThread(() -> {
+        if (resumed && !isFinishing()) driveOAuth.start(requestId);
+      });
+    }
 
     @JavascriptInterface
     public void begin(String name, String mime, int size) {
