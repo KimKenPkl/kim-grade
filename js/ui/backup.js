@@ -1,9 +1,9 @@
 import { el, icon, confirmDialog, toast, field, fmtNum, fmtDateTime } from './common.js';
 import { state, saveSettings, clearAllData, applyTheme, normalizeGlassSettings, DEFAULT_SETTINGS } from '../state.js';
-import { downloadBackup, importBackup } from '../backup.js';
+import { downloadBackup, importBackup, importExamArchive } from '../backup.js';
 import { STORES, dbAll } from '../store.js';
 
-const VERSION = '1.9.0';
+const VERSION = '1.10.0';
 const REPO = 'https://github.com/KimKenPkl/kim-grade';
 
 function mb(bytes) {
@@ -95,6 +95,24 @@ export function renderBackup(root, ctx) {
       onclick: () => fileInput.click(),
     }))
   );
+  const vaultFile = el('input', { type: 'file', accept: '.zip,application/zip', hidden: true,
+    'aria-label': 'Chọn gói KIM Vault' });
+  const vaultRestore = el('button', { type: 'button', class: 'btn', text: 'Mở gói KIM Vault',
+    onclick: () => vaultFile.click() });
+  vaultFile.addEventListener('change', async () => {
+    const file = vaultFile.files?.[0];
+    vaultFile.value = '';
+    if (!file) return;
+    vaultRestore.disabled = true;
+    try {
+      const result = await importExamArchive(file);
+      toast(`Đã khôi phục kỳ thi riêng: ${result.results} bài, ${result.photos} ảnh.`, 'ok');
+      ctx.refresh();
+    } catch (error) {
+      toast(`Không mở được gói: ${error.message}`, 'err', 6000);
+    } finally { vaultRestore.disabled = false; }
+  });
+  importCard.append(el('p', { class: 'muted', text: 'KIM Vault mở thành một kỳ thi mới, không ghi đè kỳ thi đang có.' }), vaultRestore, vaultFile);
 
   // ---------------------------------------------------------------- settings
   const settingsCard = el('section', { class: 'card' });

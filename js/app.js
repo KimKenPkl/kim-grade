@@ -26,7 +26,7 @@ const ROUTES = [
 
 const ROUTE_MAP = new Map(ROUTES.map((r) => [r.id, r]));
 const DEFAULT_ROUTE = 'dashboard';
-const ANDROID_APK = 'https://github.com/KimKenPkl/kim-grade-app/releases/download/v1.9.0/kim-grade-1.9.apk';
+const ANDROID_APK = 'https://github.com/KimKenPkl/kim-grade-app/releases/download/v1.10.0/kim-grade-1.10.apk';
 
 function androidDownload(label) {
   return window.CPNative ? null : el('a', {

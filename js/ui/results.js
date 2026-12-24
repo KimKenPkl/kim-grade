@@ -27,6 +27,7 @@ import { gradeResult, totalMax, round, sectionsForCode, sectionOffsets, subjectO
 import { choicesOf } from '../layout.js';
 import { toCSV, downloadText, downloadBlob, safeName } from '../csv.js';
 import { writeXlsx } from '../xlsx.js';
+import { downloadExamArchive } from '../backup.js';
 import { createAnswerForm } from './answer-form.js';
 
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -477,6 +478,25 @@ export function renderResults(root, ctx) {
   const searchInput = el('input', { type: 'search', class: 'search', placeholder: 'Tìm SBD, tên, lớp, phòng, mã đề…', autocomplete: 'off' });
 
   const actions = el('div', { class: 'btn-row' });
+  const vaultStatus = el('p', { class: 'muted small', role: 'status' });
+  const vaultButton = el('button', {
+    type: 'button', class: 'btn', text: 'Lưu vào KIM Vault',
+    onclick: async () => {
+      const target = currentExam;
+      vaultButton.disabled = true;
+      vaultStatus.textContent = `Đang tạo gói cho “${target.name}”…`;
+      try {
+        const rows = resultsFor(target.id).slice().sort(bySbd);
+        if (!rows.length) throw new Error('Kỳ thi này chưa có bài đã chấm.');
+        const { manifest } = await downloadExamArchive(target, rows, makeResultWorkbook(target, rows).bytes);
+        vaultStatus.textContent = `Gói đã tạo: ${manifest.counts.results} bài, ${manifest.counts.photos} ảnh. Hãy lưu tệp ZIP; chưa sao lưu online.`;
+      } catch (error) {
+        vaultStatus.textContent = error.message || 'Không tạo được gói lưu trữ.';
+      } finally {
+        vaultButton.disabled = false;
+      }
+    },
+  });
   actions.append(
     el('button', {
       type: 'button',
@@ -491,6 +511,7 @@ export function renderResults(root, ctx) {
       title: 'Xuất Excel, tự phân loại theo môn, lớp và phòng thi',
       onclick: () => exportExcel(currentExam),
     }),
+    vaultButton,
     el('button', { type: 'button', class: 'btn', text: 'CSV', title: 'Tải bảng điểm CSV', onclick: () => exportResults(currentExam) }),
     el('button', { type: 'button', class: 'btn', text: 'Tổng hợp điểm', onclick: () => ctx.go('stats') }),
     el('button', {
@@ -526,7 +547,7 @@ export function renderResults(root, ctx) {
   const filterRow = el('div', { class: 'results-filters' }, subjectField, classField, roomField);
 
   const picker = el('div', { class: 'card toolbar' });
-  picker.append(el('span', { class: 'field-label', text: 'Kỳ thi' }), select, searchInput, filterRow);
+  picker.append(el('span', { class: 'field-label', text: 'Kỳ thi' }), select, searchInput, filterRow, vaultStatus);
 
   const summaryHost = el('div', { class: 'chips' });
   const tableHost = el('div', { class: 'table-wrap' });
@@ -708,6 +729,12 @@ export function renderResults(root, ctx) {
       toast('Chưa có bài để xuất', 'warn');
       return;
     }
+    const { bytes, sheetCount } = makeResultWorkbook(ex, all);
+    downloadBlob(`bang-diem-${safeName(ex.name)}.xlsx`, new Blob([bytes], { type: XLSX_MIME }));
+    toast(`Đã xuất Excel: ${all.length} bài · ${sheetCount} sheet (phân loại theo môn, lớp, phòng)`, 'ok');
+  }
+
+  function makeResultWorkbook(ex, all) {
     const showSubject = !!ex.central;
     const sheets = [{ name: 'Bảng điểm', rows: [resultHeader(showSubject), ...all.map((r) => resultRow(r, ex, showSubject))] }];
     const addGroup = (prefix, keyFn, withSubjectCol) => {
@@ -722,9 +749,7 @@ export function renderResults(root, ctx) {
     addGroup('Lớp ', (r) => studentInfo(r).className, showSubject);
     addGroup('Phòng ', (r) => studentInfo(r).room, showSubject);
 
-    const bytes = writeXlsx(sheets);
-    downloadBlob(`bang-diem-${safeName(ex.name)}.xlsx`, new Blob([bytes], { type: XLSX_MIME }));
-    toast(`Đã xuất Excel: ${all.length} bài · ${sheets.length} sheet (phân loại theo môn, lớp, phòng)`, 'ok');
+    return { bytes: writeXlsx(sheets), sheetCount: sheets.length };
   }
 
   select.addEventListener('change', async () => {

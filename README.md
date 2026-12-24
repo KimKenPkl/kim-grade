@@ -2,7 +2,9 @@
 
 `copyright@kimkenpkl`
 
-**[Tải KIM Grade 1.9 cho Android (.apk)](https://github.com/KimKenPkl/kim-grade-app/releases/download/v1.9.0/kim-grade-1.9.apk)** — Android 8.0 trở lên. Có thể dùng web nếu không muốn cài.
+**[Tải KIM Grade 1.10 cho Android (.apk)](https://github.com/KimKenPkl/kim-grade-app/releases/download/v1.10.0/kim-grade-1.10.apk)** — Android 8.0 trở lên. Có thể dùng web nếu không muốn cài.
+
+**KIM Vault (ngoại tuyến):** Trong **Bảng điểm**, chọn kỳ thi rồi bấm **Lưu vào KIM Vault** để tải ZIP chứa Excel, các ảnh phiếu đã lưu, PDF ghép từ ảnh (nếu có) và dữ liệu kỳ thi. Dùng **Sao lưu → Mở gói KIM Vault** để khôi phục thành một kỳ thi mới, không ghi đè dữ liệu. Không tự tải lên mạng hoặc xóa ảnh trên máy.
 
 **[Mở KIM Grade](https://kimkenpkl.github.io/kim-grade/)** → **Kiểm tra** → **Tạo bài mới** (dấu +) → chọn loại phiếu và nhập Excel SmartTest / YoungMix (`.xlsx`) hoặc nhập đáp án bằng tay → lưu đáp án → **Chấm bài** → **Bảng điểm** để tải Excel/CSV hoặc xem tổng hợp.
 

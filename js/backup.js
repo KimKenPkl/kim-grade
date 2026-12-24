@@ -4,16 +4,19 @@
  * Không máy chủ, không tài khoản — tệp nằm trong tay giáo viên.
  */
 
-import { dbAll, STORES } from './store.js';
+import { dbAll, dbGet, openDB, STORES } from './store.js';
 import { zipStore, unzipStore } from './zip.js';
-import { downloadBlob } from './csv.js';
-import { replaceAllData, state } from './state.js';
+import { downloadBlob, safeName } from './csv.js';
+import { replaceAllData, state, uid, notify } from './state.js';
+import { sheetMeta } from './layout.js';
+import { buildPhotoPdf } from './vault-pdf.js';
 
 // Định danh định dạng cũ được giữ khi xuất để bản Android 1.1 vẫn khôi phục
 // được ZIP tạo từ web mới. Khi nhập, chấp nhận cả định danh mới lẫn cũ.
 const APP = 'cham-phieu';
 const ACCEPTED_APPS = new Set([APP, 'kim-grade']);
 const VERSION = 1;
+const VAULT_LIMIT = 96 * 1024 * 1024;
 
 async function sha256Hex(bytes) {
   if (!globalThis.crypto?.subtle) return null;
@@ -39,12 +42,41 @@ export async function buildBackup() {
     dbAll(STORES.photos),
   ]);
 
+  return packBackup({ exams, students, results, photos, settings: state.settings });
+}
+
+/** Archive one exam without collecting the full student roster or loading other photos. */
+export async function downloadExamArchive(exam, results, workbook) {
+  if (!exam?.id || !results.length || results.some((row) => row.examId !== exam.id)) {
+    throw new Error('Chọn kỳ thi có bài đã chấm.');
+  }
+  const photoIds = [...new Set(results.map((row) => row.photoId).filter(Boolean))];
+  const photos = [];
+  for (const id of photoIds) {
+    const photo = await dbGet(STORES.photos, id);
+    if (!photo?.blob || photo.examId !== exam.id) {
+      throw new Error('Có ảnh phiếu không còn đọc được. Tệp chưa được xuất.');
+    }
+    photos.push(photo);
+  }
+  const { filename, blob, manifest } = await packBackup({
+    exams: [exam], students: [], results, photos, scope: 'exam',
+    extras: [{ name: 'bang-diem.xlsx', data: workbook }],
+  });
+  downloadBlob(filename, blob);
+  return { manifest };
+}
+
+async function packBackup({ exams, students, results, photos, settings, scope, extras = [] }) {
   const enc = new TextEncoder();
-  const files = [];
+  const files = [...extras];
   const photoMeta = [];
+  let photoSize = 0;
 
   for (const p of photos) {
     if (!p.blob) continue;
+    photoSize += p.blob.size;
+    if (scope === 'exam' && photoSize * 2 > VAULT_LIMIT) throw new Error('Ảnh và PDF sẽ vượt giới hạn 96 MB của một gói KIM Vault.');
     const data = new Uint8Array(await p.blob.arrayBuffer());
     const name = `photos/${p.id}.jpg`;
     files.push({ name, data });
@@ -57,14 +89,20 @@ export async function buildBackup() {
       mime: p.mime || 'image/jpeg',
       createdAt: p.createdAt,
       file: name,
+      ...(scope === 'exam' ? { sha256: await sha256Hex(data) } : {}),
     });
+  }
+  if (scope === 'exam' && photoMeta.length) {
+    const images = photoMeta.map((photo, i) => ({ ...photo, data: files[extras.length + i].data }));
+    files.push({ name: 'phieu-da-cham.pdf', data: new Uint8Array(await buildPhotoPdf(images).arrayBuffer()) });
   }
 
   const data = {
     app: APP,
     version: VERSION,
     exportedAt: new Date().toISOString(),
-    settings: state.settings,
+    settings,
+    ...(scope ? { scope } : {}),
     exams,
     students,
     results,
@@ -73,9 +111,13 @@ export async function buildBackup() {
 
   const dataBytes = enc.encode(JSON.stringify(data));
   const checksum = await sha256Hex(dataBytes);
+  if (scope === 'exam' && (!checksum || photoMeta.some((photo) => !photo.sha256))) {
+    throw new Error('Không kiểm tra được toàn vẹn dữ liệu. Hãy mở ứng dụng qua HTTPS.');
+  }
   const manifest = {
     app: APP,
     version: VERSION,
+    ...(scope ? { scope } : {}),
     createdAt: data.exportedAt,
     counts: {
       exams: exams.length,
@@ -87,16 +129,76 @@ export async function buildBackup() {
   };
 
   files.unshift(
-    { name: 'data.json', data: dataBytes },
+    // Older full-restore clients must also reject a single-exam archive.
+    { name: scope === 'exam' ? 'vault-data.json' : 'data.json', data: dataBytes },
     { name: 'manifest.json', data: enc.encode(JSON.stringify(manifest, null, 2)) }
   );
 
   const zip = zipStore(files);
+  if (scope === 'exam' && zip.byteLength > VAULT_LIMIT) throw new Error('Gói KIM Vault vượt giới hạn 96 MB.');
   return {
-    filename: `kim-grade-backup-${stamp()}.zip`,
+    filename: scope === 'exam'
+      ? `kim-vault-${safeName(exams[0].name)}-${stamp()}.zip`
+      : `kim-grade-backup-${stamp()}.zip`,
     blob: new Blob([zip], { type: 'application/zip' }),
     manifest,
   };
+}
+
+/** Restore as a new exam; never overwrite existing IDs, classes, or settings. */
+export async function importExamArchive(file) {
+  if (file.size > VAULT_LIMIT) throw new Error('Gói KIM Vault vượt giới hạn 96 MB.');
+  const entries = unzipStore(new Uint8Array(await file.arrayBuffer()));
+  const files = new Map(entries.map(({ name, data }) => [name, data]));
+  if (files.size !== entries.length) throw new Error('Gói có tệp trùng tên.');
+  const raw = files.get('vault-data.json');
+  if (!raw) throw new Error('Chọn đúng gói ZIP KIM Vault.');
+  const decoder = new TextDecoder();
+  const data = JSON.parse(decoder.decode(raw));
+  const manifest = JSON.parse(decoder.decode(files.get('manifest.json')));
+  const checksum = await sha256Hex(raw);
+  if (!checksum || checksum !== manifest?.sha256 || data?.scope !== 'exam') throw new Error('Không xác minh được gói KIM Vault.');
+  const checked = validateBackupData(data, new Set(files.keys()));
+  const [original] = checked.exams;
+  const parts = ['part1', 'part2', 'part3'];
+  if (checked.exams.length !== 1 || !sheetMeta(original.sheetKind) || typeof original.name !== 'string' ||
+      !parts.every((p) => Number.isInteger(original.sections?.[p]?.count) && original.sections[p].count >= 0 && original.sections[p].count <= 200) ||
+      !Array.isArray(original.codes) || !original.keys || typeof original.keys !== 'object' ||
+      checked.results.some((r) => r.examId !== original.id || typeof r.sbd !== 'string' || !parts.every((p) => Array.isArray(r.answers?.[p]))) ||
+      checked.photos.some((p) => p.examId !== original.id || p.file !== `photos/${p.id}.jpg`)) {
+    throw new Error('Dữ liệu không thuộc một kỳ thi hợp lệ.');
+  }
+  const exam = { ...original, id: uid('exam'), name: `${original.name} (khôi phục)` };
+  for (const photo of checked.photos) {
+    if (!photo.sha256 || await sha256Hex(files.get(photo.file)) !== photo.sha256) {
+      throw new Error('Ảnh trong gói KIM Vault bị hỏng hoặc không khớp.');
+    }
+  }
+  const photoIds = new Map();
+  const photos = checked.photos.map((photo) => {
+    const id = uid('photo');
+    photoIds.set(photo.id, id);
+    return { ...photo, id, examId: exam.id, blob: new Blob([files.get(photo.file)], { type: 'image/jpeg' }) };
+  });
+  const results = checked.results.map((row) => {
+    if (row.photoId && !photoIds.has(row.photoId)) throw new Error('Gói thiếu ảnh liên kết với bài chấm.');
+    return { ...row, id: uid('result'), examId: exam.id, photoId: photoIds.get(row.photoId) ?? null };
+  });
+  const db = await openDB();
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction([STORES.exams, STORES.results, STORES.photos], 'readwrite');
+    tx.oncomplete = resolve;
+    tx.onabort = () => reject(tx.error || new Error('Không khôi phục được kỳ thi.'));
+    try {
+      tx.objectStore(STORES.exams).add(exam);
+      for (const row of results) tx.objectStore(STORES.results).add(row);
+      for (const photo of photos) tx.objectStore(STORES.photos).add(photo);
+    } catch (error) { tx.abort(); reject(error); }
+  });
+  state.exams.unshift(exam);
+  state.results.push(...results);
+  notify();
+  return { exam, results: results.length, photos: photos.length };
 }
 
 export async function downloadBackup() {
@@ -162,6 +264,7 @@ export async function importBackup(file) {
   const map = new Map(files.map((f) => [f.name, f.data]));
 
   const dataBytes = map.get('data.json');
+  if (map.has('vault-data.json')) throw new Error('Đây là gói KIM Vault của một kỳ thi. Không thể dùng để ghi đè toàn bộ dữ liệu.');
   if (!dataBytes) throw new Error('Tệp ZIP không có data.json — không phải bản sao lưu KIM Grade.');
 
   const manifestBytes = map.get('manifest.json');
@@ -187,6 +290,7 @@ export async function importBackup(file) {
     throw new Error('data.json không đọc được (JSON hỏng).');
   }
   const checked = validateBackupData(data, new Set(map.keys()));
+  if (data.scope) throw new Error('Đây là gói KIM Vault của một kỳ thi. Không thể dùng để ghi đè toàn bộ dữ liệu.');
 
   const photos = [];
   for (const p of checked.photos) {
