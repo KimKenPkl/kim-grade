@@ -1,4 +1,4 @@
-import { el, icon, openModal, closeModal } from './common.js';
+import { ANDROID_APK, el, icon, openModal, closeModal } from './common.js';
 import { state, examById, resultsFor } from '../state.js';
 import { openTemplateGallery } from './templates.js';
 import { renderExams } from './exams.js';
@@ -93,7 +93,7 @@ function openDashboardMenu(ctx) {
         }),
         window.CPNative ? null : el('a', {
           class: 'btn btn-primary',
-          href: 'https://github.com/KimKenPkl/kim-grade-app/releases/download/v1.6.0/kim-grade-1.6.apk',
+          href: ANDROID_APK,
           text: 'Tải app Android (.apk)',
         })
       ),

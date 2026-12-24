@@ -2,6 +2,8 @@
  * Tiện ích DOM/UI dùng chung. Không phụ thuộc thư viện ngoài.
  */
 
+export const ANDROID_APK = 'https://github.com/KimKenPkl/kim-grade-app/releases/download/v1.12.0/kim-grade-1.12.apk';
+
 export function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
   for (const [key, value] of Object.entries(props || {})) {
