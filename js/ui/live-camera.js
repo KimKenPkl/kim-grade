@@ -52,6 +52,7 @@ export function openLiveCamera({ sheet, onCapture, onFallback }) {
   let previous = null;
   let stable = 0;
   let lastFrameTime = -1;
+  let misses = 0;
   let interval = profile.cameraInterval;
   const stop = () => {
     closed = true;
@@ -63,14 +64,12 @@ export function openLiveCamera({ sheet, onCapture, onFallback }) {
     window.removeEventListener('pagehide', closeModal);
   };
   const dialog = openModal({
-    title: 'Căn phiếu vào khung',
-    subtitle: 'Đặt phiếu dọc, để camera thấy đủ bốn ô đen. Không cần khớp sát các góc khung.',
+    title: 'Quét phiếu',
+    className: 'camera-modal',
     body: el('div', {}, stage, status),
     footer: el('div', { class: 'btn-row' }, shutter, fallback),
     onClose: stop,
   });
-  dialog.card.classList.add('camera-modal');
-  dialog.card.setAttribute('aria-label', 'Căn phiếu vào khung');
   dialog.card.querySelector('[aria-label="Đóng"]').focus();
   window.addEventListener('hashchange', closeModal);
   window.addEventListener('pagehide', closeModal);
@@ -126,9 +125,9 @@ export function openLiveCamera({ sheet, onCapture, onFallback }) {
   }
   shutter.onclick = () => capture();
 
-  function readFrameMarkers(maxWidth) {
+  function readFrameMarkers(maxWidth, fastOnly = true) {
     try {
-      return detectMarkers(ctx.getImageData(0, 0, canvas.width, canvas.height), sheet, { fastOnly: true, maxWidth });
+      return detectMarkers(ctx.getImageData(0, 0, canvas.width, canvas.height), sheet, { fastOnly, maxWidth });
     } catch {
       return [];
     }
@@ -137,7 +136,7 @@ export function openLiveCamera({ sheet, onCapture, onFallback }) {
   function hasCaptureLock() {
     const maxWidth = Math.min(canvas.width, profile.scanMaxWidth);
     const scaledHeight = Math.max(1, Math.round(canvas.height * maxWidth / canvas.width));
-    return markersAligned(readFrameMarkers(maxWidth), sheet.markers, maxWidth, scaledHeight);
+    return markersAligned(readFrameMarkers(maxWidth, false), sheet.markers, maxWidth, scaledHeight);
   }
 
   function tick() {
@@ -148,17 +147,25 @@ export function openLiveCamera({ sheet, onCapture, onFallback }) {
       shutter.disabled = false;
       draw(crop, profile.cameraDecodeHeight);
       const started = performance.now();
-      const points = readFrameMarkers(canvas.width);
+      let points = readFrameMarkers(canvas.width);
+      let aligned = markersAligned(points, sheet.markers, canvas.width, canvas.height);
+      // Try the photo reader's contrast correction after consecutive misses.
+      // Also use it to confirm a lock that required the fallback.
+      if (!aligned && (previous || ++misses >= 3)) {
+        misses = 0;
+        points = readFrameMarkers(canvas.width, false);
+        aligned = markersAligned(points, sheet.markers, canvas.width, canvas.height);
+      }
+      if (aligned) misses = 0;
       const spent = performance.now() - started;
       // Máy chậm thực tế: giãn nhịp quét để không chiếm hết CPU; máy đủ nhanh: về nhịp gốc.
       if (spent > profile.slowMs) interval = Math.min(700, Math.round(interval * 1.25));
       else if (spent < profile.slowMs / 3) interval = Math.max(profile.cameraInterval, Math.round(interval * 0.95));
-      const aligned = markersAligned(points, sheet.markers, canvas.width, canvas.height);
       const still = aligned && previous?.every((p, i) => Math.hypot(points[i].x - p.x, points[i].y - p.y) <= canvas.width * 0.018);
       stable = aligned ? (still ? stable + 1 : 1) : 0;
       previous = aligned ? points : null;
       frame.classList.toggle('is-locked', aligned);
-      const message = aligned ? 'Đã thấy đủ bốn góc. Giữ yên…' : 'Để camera thấy đủ bốn ô đen, tránh bóng và lóa.';
+      const message = aligned ? 'Đã nhận phiếu · giữ yên…' : 'Đưa đủ bốn ô đen vào vùng sáng. Không cần canh sát góc.';
       if (status.textContent !== message) status.textContent = message;
       if (stable >= 2) { capture(true); return; }
     }

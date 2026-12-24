@@ -3153,6 +3153,16 @@ select {
 .camera-frame i:nth-child(3) { bottom: 0; right: 0; border-width: 0 4px 4px 0; }
 .camera-frame i:nth-child(4) { bottom: 0; left: 0; border-width: 0 0 4px 4px; }
 .camera-status { margin: 10px 0 0; }
+.camera-modal .modal-head .icon-btn, .camera-modal .modal-footer .btn { min-height: 44px; min-width: 44px; }
+@media (max-width: 640px) {
+  .modal-overlay:has(.camera-modal) { background: #151515; }
+  .camera-modal { width: 100%; height: 100vh; height: 100dvh; max-height: none; border-radius: 0; }
+  .camera-modal .modal-head { padding-top: max(8px, env(safe-area-inset-top, 0px)); align-items: center; }
+  .camera-modal .modal-body { display: grid; padding: 0; }
+  .camera-modal .modal-body > div { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; }
+  .camera-modal .camera-stage { height: auto; min-height: 0; border-radius: 0; }
+  .camera-modal .camera-status { padding: 8px 14px; margin: 0; min-height: 3.25em; }
+}
 .flow-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px; }
 .flow-step { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .flow-step h2, .flow-step p { margin: 0; }

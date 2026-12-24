@@ -10,13 +10,14 @@ with sync_playwright() as pw:
         const { buildSheet } = await import('/js/layout.js');
         const { renderSheetImage } = await import('/js/raster.js');
         const { decodeFile } = await import('/js/ui/scan.js');
-        const { cloneSections } = await import('/js/grader.js');
+        const { cloneSections, gradeResult } = await import('/js/grader.js');
         const kind = '3part';
         const image = renderSheetImage(kind, { sbd: '00123456', code: '0101', part1: ['A'] });
         const paper = Object.assign(document.createElement('canvas'), {width: image.width, height: image.height});
         paper.getContext('2d').putImageData(new ImageData(image.data, image.width, image.height), 0, 0);
-        const feed = Object.assign(document.createElement('canvas'), {width: 720, height: 960});
+        const feed = Object.assign(document.createElement('canvas'), {width: 1440, height: 1920});
         const ctx = feed.getContext('2d');
+        ctx.scale(2, 2);
         const stream = feed.captureStream(20);
         navigator.mediaDevices.getUserMedia = async () => stream;
         window.cameraResult = null;
@@ -31,7 +32,7 @@ with sync_playwright() as pw:
         const draw = CanvasRenderingContext2D.prototype.drawImage;
         window.rejectedSnapshot = false;
         CanvasRenderingContext2D.prototype.drawImage = function (source, ...rest) {
-            if (source instanceof HTMLVideoElement && this.canvas.height > 820 && !window.rejectedSnapshot) {
+            if (source instanceof HTMLVideoElement && this.canvas.height > 960 && !window.rejectedSnapshot) {
                 window.rejectedSnapshot = true;
                 this.fillStyle = '#fff';
                 this.fillRect(0, 0, this.canvas.width, this.canvas.height);
@@ -46,20 +47,24 @@ with sync_playwright() as pw:
                 clearInterval(painter);
                 CanvasRenderingContext2D.prototype.drawImage = draw;
                 try {
-                    const result = await decodeFile(file, { sheetKind: kind, sections: cloneSections(kind) });
+                    const exam = { sheetKind: kind, sections: cloneSections(kind), keys: { '0101': { part1: ['A'] } } };
+                    const result = await decodeFile(file, exam);
+                    const { score } = gradeResult(exam, result.decoded.code, result.decoded.answers);
                     window.cameraResult = { sbd: result.decoded.sbd, code: result.decoded.code,
-                        first: result.decoded.answers.part1[0], stopped: stream.getTracks().every(t => t.readyState === 'ended') };
+                        first: result.decoded.answers.part1[0], score, stopped: stream.getTracks().every(t => t.readyState === 'ended') };
                 } catch (error) { window.cameraResult = { error: String(error) }; }
             },
         });
     }""")
     expect(page.get_by_role('button', name='Chụp ngay')).to_be_enabled()
+    dialog = page.get_by_role('dialog', name='Quét phiếu', exact=True)
+    assert dialog.bounding_box()['height'] >= 834
     expect(page.locator('.camera-status')).to_contain_text('bốn ô đen')
     assert page.evaluate('window.cameraResult === null')
     page.evaluate('window.drawSheet = true')
     page.wait_for_function('window.cameraResult !== null', timeout=15000)
     assert page.evaluate('window.rejectedSnapshot')
     assert page.evaluate('window.cameraResult') == {
-        'sbd': '00123456', 'code': '0101', 'first': 'A', 'stopped': True,
+        'sbd': '00123456', 'code': '0101', 'first': 'A', 'score': 0.25, 'stopped': True,
     }, page.evaluate('window.cameraResult')
     print('Camera: blank frame ignored, changed snapshot rejected, retry captured and decoded correctly')
