@@ -34,6 +34,7 @@ import { mergeSyncDoc, hashResult, hashExam, examContent, stableStringify } from
 import { renderSheetImage } from '../js/raster.js';
 import { decodeSheet, detectMarkers, mapPoint, solveHomography } from '../js/omr.js';
 import { detectPaperQuad, warpQuad } from '../js/docscan.js';
+import { cameraCrop, markersAligned } from '../js/ui/live-camera.js';
 import {
   DEVICE_PROFILES,
   SCAN_MIN_WIDTH,
@@ -2528,6 +2529,27 @@ await testAsync('Drive Android: phản hồi bridge đúng yêu cầu, không đ
       else globalThis[key] = val;
     }
   }
+});
+
+test('Camera: bắt phiếu lệch khung nhưng không nhận phiếu quá nhỏ, thiếu hoặc đảo mốc', () => {
+  for (const kind of ['bgd-2025', 'tnm-tn-2025-3md']) {
+    const { markers } = buildSheet(kind);
+    const shifted = markers.map(({ x, y }) => ({
+      x: (0.13 + 0.80 * x / PAGE.w) * 600,
+      y: (0.17 + 0.72 * y / PAGE.h + 0.03 * x / PAGE.w) * 850,
+    }));
+    assert.ok(shifted.some((p, i) => Math.abs(p.y / 850 - markers[i].y / PAGE.h) > 0.08));
+    assert.equal(markersAligned(shifted, markers, 600, 850), true, kind);
+    assert.equal(markersAligned(shifted.slice(0, 3), markers, 600, 850), false);
+    assert.equal(markersAligned([shifted[0], shifted[2], shifted[1], shifted[3]], markers, 600, 850), false);
+    assert.equal(markersAligned(shifted.map(({ x, y }) => ({ x: 150 + x / 3, y: 200 + y / 3 })),
+      markers, 600, 850), false);
+  }
+  const guide = cameraCrop(390, 520, 1920, 1080);
+  const capture = cameraCrop(390, 520, 1920, 1080, 1.2);
+  assert.equal(capture.w, guide.w);
+  assert.ok(capture.sw > guide.sw && capture.sh > guide.sh);
+  assert.ok(capture.sx >= 0 && capture.sy >= 0);
 });
 
 console.log(`\n${passed} test đạt, ${failures.length} lỗi`);
