@@ -40,6 +40,7 @@ import {
   detectDeviceProfile,
 } from '../js/device.js';
 import { encodeAnswerText, parseAnswerText, parseQr, qrMatrix, readQrPixels } from '../js/qr.js';
+
 import qrcode from '../js/vendor/qrcode.js';
 import {
   buildLearningAnalysis,
@@ -915,6 +916,15 @@ test('Chuỗi đáp án nhiều mã giữ số 0, ô trống, Đ/S và đáp án
     'KGKEY1:[["0101",["F"],[],[]]]', 'KGKEY1:[["0101",[],[],["sai"]]]',
     'KGKEY1:[["0101",[],[],[]]]', 'x'.repeat(65537),
   ]) assert.throws(() => parseAnswerText(invalid), invalid.slice(0, 70));
+});
+
+test('QR TNMaker 2025 type 7 giữ mã 007 và vị trí ô bỏ trống cả ba phần', () => {
+  const payload = JSON.stringify({ success: true, type: 7, '007': 'A?CD#D?SD_????_SDDS#1.5_?_-2', '409': 'BC#DSSD' });
+  assert.deepEqual(parseQr(payload).keys, {
+    '007': { part1: ['A', '', 'C', 'D'], part2: ['Đ-SĐ', '', 'SĐĐS'], part3: ['1,5', '', '-2'] },
+    '409': { part1: ['B', 'C'], part2: ['ĐSSĐ'], part3: [] },
+  });
+  assert.throws(() => parseQr('{"success":true,"type":7,"007":"A#SD#1"}'), /đúng 4 vị trí/);
 });
 
 test('QR đáp án và bài làm giữ số 0 đầu, tiếng Việt và nhiều lựa chọn', () => {

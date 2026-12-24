@@ -930,7 +930,7 @@ function openAnswerEditor(examId, onSaved) {
   function openQrKey({ startCamera = false, chooseImage = false } = {}) {
     openQrTools({
       title: 'QR đáp án',
-      hint: 'Hỗ trợ QR đáp án KIM Grade và QR đáp án TNMaker.',
+      hint: 'Hỗ trợ QR đáp án TNMaker 2025 (type 7), YoungMix 2025 (type 6) và KIM Grade.',
       startCamera, chooseImage, getPayload: currentPayload,
       onRead: (payload) => {
         if (payload.type !== 'key' && payload.type !== 'keys') throw new Error('Đây là QR bài làm, không phải QR đáp án.');

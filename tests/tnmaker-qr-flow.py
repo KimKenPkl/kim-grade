@@ -1,6 +1,7 @@
-"""Luồng nhập QR đáp án TNMaker (type 6, nhiều mã đề) vào màn Đáp án."""
+"""Luồng nhập QR đáp án nhiều mã đề; TNMAKER_QR_TYPE=7 để thử TNMaker 2025."""
 import base64
 import json
+import os
 import re
 
 from playwright.sync_api import expect, sync_playwright
@@ -31,7 +32,7 @@ def tnmaker_png(page, payload):
 
 
 payload = json.dumps({
-    "success": True, "type": 6,
+    "success": True, "type": int(os.environ.get("TNMAKER_QR_TYPE", "6")),
     "101": "ABCD?A#ĐĐSĐ_SĐĐĐ#485_1.02",
     "102": "?BCDA#SĐĐS#-1.5",
 }, ensure_ascii=False, separators=(",", ":"))
