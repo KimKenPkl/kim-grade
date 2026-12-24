@@ -100,6 +100,22 @@ export const state = {
 };
 
 const listeners = new Set();
+let dataChangeHook = null;
+
+/** Đăng ký nhận thông báo thay đổi dữ liệu (dùng cho đồng bộ Google Drive). */
+export function setDataChangeHook(fn) {
+  dataChangeHook = typeof fn === 'function' ? fn : null;
+}
+
+/** Báo cho lớp đồng bộ biết dữ liệu vừa đổi (không chặn luồng chính). */
+export function emitDataChange(kind, payload = {}) {
+  if (!dataChangeHook) return;
+  try {
+    dataChangeHook(kind, payload);
+  } catch (err) {
+    console.error(err);
+  }
+}
 
 export function subscribe(fn) {
   listeners.add(fn);
@@ -163,6 +179,7 @@ export async function saveExam(exam, { regrade = false } = {}) {
   else state.exams.unshift(record);
   state.exams.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
   notify();
+  emitDataChange('exam', { exam: record });
   return record;
 }
 
@@ -185,6 +202,8 @@ export function duplicateExamRecord(exam) {
 }
 
 export async function deleteExam(examId) {
+  const doomed = examById(examId);
+  const doomedSyncKey = doomed?.syncKey || '';
   const results = resultsFor(examId);
   for (const r of results) await dbDel(STORES.results, r.id);
   const photos = (await dbAll(STORES.photos)).filter((p) => p.examId === examId);
@@ -198,6 +217,7 @@ export async function deleteExam(examId) {
     await dbPut(STORES.meta, { key: 'activeExamId', value: state.activeExamId });
   }
   notify();
+  emitDataChange('exam-deleted', { examId, syncKey: doomedSyncKey });
 }
 
 /** Thêm hoặc thay thế bài theo (examId, sbd). Trả về { record, replaced }. */
@@ -231,6 +251,7 @@ export async function upsertResult(result, { scanPhoto } = {}) {
   }
   state.results.sort((a, b) => String(a.sbd || '').localeCompare(String(b.sbd || ''), 'vi'));
   notify();
+  if (record.examId) emitDataChange('result', { examId: record.examId, result: record });
   return { record, replaced: !!existing };
 }
 
@@ -243,6 +264,7 @@ export async function deleteResult(resultId) {
     if (!stillUsed) await dbDel(STORES.photos, rec.photoId);
   }
   notify();
+  if (rec?.examId) emitDataChange('result-deleted', { examId: rec.examId, sbd: rec.sbd });
 }
 
 export async function savePhoto(photo) {
@@ -386,10 +408,12 @@ export async function regradeExam(examId) {
     if (i >= 0) state.results[i] = u;
   }
   notify();
+  if (changed) emitDataChange('exam', { exam });
   return changed;
 }
 
 export async function clearAllData() {
+  const oldExams = state.exams.slice();
   await dbClearAll();
   state.exams = [];
   state.students = [];
@@ -399,6 +423,7 @@ export async function clearAllData() {
   applyTheme(state.settings.theme);
   applyGlass(state.settings, { remember: true });
   notify();
+  emitDataChange('cleared', { exams: oldExams });
 }
 
 /** Ghi đè toàn bộ dữ liệu (dùng khi khôi phục sao lưu). */
@@ -430,4 +455,5 @@ export async function replaceAllData({ exams = [], students = [], results = [], 
   state.activeExamId = state.exams[0]?.id || null;
   await dbPut(STORES.meta, { key: 'activeExamId', value: state.activeExamId });
   notify();
+  emitDataChange('all', {});
 }

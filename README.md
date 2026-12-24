@@ -2,7 +2,9 @@
 
 `copyright@kimkenpkl`
 
-**[Tải KIM Grade 1.10 cho Android (.apk)](https://github.com/KimKenPkl/kim-grade-app/releases/download/v1.10.0/kim-grade-1.10.apk)** — Android 8.0 trở lên. Có thể dùng web nếu không muốn cài.
+**[Tải KIM Grade 1.11 cho Android (.apk)](https://github.com/KimKenPkl/kim-grade-app/releases/download/v1.11.0/kim-grade-1.11.apk)** — Android 8.0 trở lên. Có thể dùng web nếu không muốn cài.
+
+**Đồng bộ Google Drive cá nhân (tùy chọn, từ bản 1.11):** Mở **Sao lưu & cài đặt → Đồng bộ Google Drive cá nhân**, bấm **Kết nối Google Drive** bằng tài khoản Google của thầy. Ứng dụng chỉ xin quyền `drive.file` (chỉ thấy tệp/thư mục `KIM Grade` do chính nó tạo, không đọc phần còn lại của Drive) và không lưu `client_secret` nào trong app. Lưu bài/đáp án trên máy tính sẽ tự đẩy lên Drive; điện thoại kết nối cùng tài khoản sẽ nhận về khi mở app. Chấm bài trên điện thoại khi có mạng thì tự gửi lên; mất mạng vẫn chấm và lưu trên máy, có mạng lại sẽ tự đẩy (trạng thái hiện **Chờ đồng bộ** / **Đã đồng bộ**). Ảnh phiếu chỉ tải về khi mở chi tiết bài. Hai bên cùng sửa một kỳ thi/bài thành hai bản khác nhau thì app báo xung đột để chọn giữ bản máy hay bản Drive, không ghi đè âm thầm. Khi đã kết nối, nút **Lưu vào KIM Vault** ở Bảng điểm tải gói ZIP lên Drive, đọc lại so SHA-256 rồi mới thay bản cũ cùng kỳ thi. Có **Đổi tài khoản Drive** (dữ liệu Drive cũ giữ nguyên) và **Ngắt kết nối** (dữ liệu trên Drive và trên máy không bị xoá). Không kết nối vẫn chấm và lưu ZIP bình thường.
 
 **KIM Vault (ngoại tuyến):** Trong **Bảng điểm**, chọn kỳ thi rồi bấm **Lưu vào KIM Vault** để tải ZIP chứa Excel, các ảnh phiếu đã lưu, PDF ghép từ ảnh (nếu có) và dữ liệu kỳ thi. Dùng **Sao lưu → Mở gói KIM Vault** để khôi phục thành một kỳ thi mới, không ghi đè dữ liệu. Không tự tải lên mạng hoặc xóa ảnh trên máy.
 

@@ -4,6 +4,7 @@
  */
 
 import { initState, state, subscribe, examById, setActiveExam } from './state.js';
+import { initSync, getSyncStatus, subscribeSyncStatus } from './sync.js';
 import { el, icon, toast, openModal, closeModal } from './ui/common.js';
 
 import { renderDashboard } from './ui/dashboard.js';
@@ -26,7 +27,7 @@ const ROUTES = [
 
 const ROUTE_MAP = new Map(ROUTES.map((r) => [r.id, r]));
 const DEFAULT_ROUTE = 'dashboard';
-const ANDROID_APK = 'https://github.com/KimKenPkl/kim-grade-app/releases/download/v1.10.0/kim-grade-1.10.apk';
+const ANDROID_APK = 'https://github.com/KimKenPkl/kim-grade-app/releases/download/v1.11.0/kim-grade-1.11.apk';
 
 function androidDownload(label) {
   return window.CPNative ? null : el('a', {
@@ -206,9 +207,45 @@ function buildShell(root) {
   const sidebar = el('aside', { class: 'sidebar' }, brand, navHost);
   const foot = el('div', { class: 'sidebar-foot' });
   const examChip = el('div', { class: 'active-exam', 'aria-live': 'polite' });
+  const syncChip = el('a', { class: 'sync-chip', href: '#/backup', hidden: true, 'aria-live': 'polite' });
+  const paintSyncChip = () => {
+    if (!syncChip.isConnected) return;
+    const s = getSyncStatus();
+    if (!s.connected && !s.pending) {
+      syncChip.hidden = true;
+      return;
+    }
+    let label = 'Đã đồng bộ';
+    let tone = 'ok';
+    if (s.conflicts.length) {
+      label = `Xung đột đồng bộ (${s.conflicts.length})`;
+      tone = 'warn';
+    } else if (!s.online) {
+      label = s.pending ? `Chờ đồng bộ (${s.pending}) · ngoại tuyến` : 'Ngoại tuyến';
+      tone = 'warn';
+    } else if (s.pending > 0) {
+      label = `Chờ đồng bộ (${s.pending})`;
+      tone = 'warn';
+    } else if (s.connected && !s.live) {
+      label = 'Cần kết nối lại Drive';
+      tone = 'warn';
+    } else if (!s.connected) {
+      label = `Chờ đồng bộ (${s.pending}) · chưa kết nối Drive`;
+      tone = 'warn';
+    } else if (s.state === 'syncing') {
+      label = 'Đang đồng bộ…';
+      tone = '';
+    }
+    syncChip.hidden = false;
+    syncChip.dataset.tone = tone;
+    syncChip.textContent = `${s.connected ? 'Google Drive · ' : ''}${label}`;
+    syncChip.title = s.message || label;
+  };
+  subscribeSyncStatus(paintSyncChip);
+  paintSyncChip();
   const desktopDownload = androidDownload('Tải APK Android');
   if (desktopDownload) foot.append(desktopDownload);
-  foot.append(examChip, el('p', { class: 'side-note', text: 'Không tài khoản · dữ liệu trong máy' }));
+  foot.append(examChip, syncChip, el('p', { class: 'side-note', text: 'Không tài khoản bắt buộc · dữ liệu trong máy' }));
   sidebar.append(foot);
 
   const topbar = el('header', { class: 'topbar' });
@@ -288,6 +325,7 @@ function boot() {
       });
       syncInstallButton();
       registerServiceWorker();
+      initSync();
     })
     .catch((err) => {
       console.error(err);

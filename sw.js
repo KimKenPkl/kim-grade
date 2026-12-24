@@ -6,7 +6,7 @@
  */
 
 const CACHE_PREFIX = `kim-grade:${new URL(self.registration.scope).pathname}:`;
-const VERSION = `${CACHE_PREFIX}v23`;
+const VERSION = `${CACHE_PREFIX}v24`;
 const SHELL = [
   './',
   './index.html',
@@ -47,6 +47,8 @@ const SHELL = [
   './js/csv.js',
   './js/backup.js',
   './js/vault-pdf.js',
+  './js/drive.js',
+  './js/sync.js',
   './js/raster.js',
   './js/render-svg.js',
   './js/ui/common.js',

@@ -7,7 +7,7 @@
 import { dbAll, dbGet, openDB, STORES } from './store.js';
 import { zipStore, unzipStore } from './zip.js';
 import { downloadBlob, safeName } from './csv.js';
-import { replaceAllData, state, uid, notify } from './state.js';
+import { emitDataChange, replaceAllData, state, uid, notify } from './state.js';
 import { sheetMeta } from './layout.js';
 import { buildPhotoPdf } from './vault-pdf.js';
 
@@ -45,8 +45,8 @@ export async function buildBackup() {
   return packBackup({ exams, students, results, photos, settings: state.settings });
 }
 
-/** Archive one exam without collecting the full student roster or loading other photos. */
-export async function downloadExamArchive(exam, results, workbook) {
+/** Dựng gói KIM Vault của một kỳ thi trong bộ nhớ (không tự tải xuống). */
+export async function buildExamArchive(exam, results, workbook) {
   if (!exam?.id || !results.length || results.some((row) => row.examId !== exam.id)) {
     throw new Error('Chọn kỳ thi có bài đã chấm.');
   }
@@ -59,10 +59,15 @@ export async function downloadExamArchive(exam, results, workbook) {
     }
     photos.push(photo);
   }
-  const { filename, blob, manifest } = await packBackup({
+  return packBackup({
     exams: [exam], students: [], results, photos, scope: 'exam',
     extras: [{ name: 'bang-diem.xlsx', data: workbook }],
   });
+}
+
+/** Archive one exam without collecting the full student roster or loading other photos. */
+export async function downloadExamArchive(exam, results, workbook) {
+  const { filename, blob, manifest } = await buildExamArchive(exam, results, workbook);
   downloadBlob(filename, blob);
   return { manifest };
 }
@@ -198,6 +203,7 @@ export async function importExamArchive(file) {
   state.exams.unshift(exam);
   state.results.push(...results);
   notify();
+  emitDataChange('exam', { exam });
   return { exam, results: results.length, photos: photos.length };
 }
 

@@ -2,9 +2,19 @@ import { el, icon, confirmDialog, toast, field, fmtNum, fmtDateTime } from './co
 import { state, saveSettings, clearAllData, applyTheme, normalizeGlassSettings, DEFAULT_SETTINGS } from '../state.js';
 import { downloadBackup, importBackup, importExamArchive } from '../backup.js';
 import { STORES, dbAll } from '../store.js';
+import {
+  getSyncStatus,
+  subscribeSyncStatus,
+  connectDrive,
+  disconnectDrive,
+  syncNow,
+  resolveConflict,
+  refreshDriveToken,
+} from '../sync.js';
 
-const VERSION = '1.10.0';
+const VERSION = '1.11.0';
 const REPO = 'https://github.com/KimKenPkl/kim-grade';
+let stopDrive = null;
 
 function mb(bytes) {
   if (!Number.isFinite(bytes)) return '—';
@@ -12,9 +22,13 @@ function mb(bytes) {
 }
 
 export function renderBackup(root, ctx) {
+  if (stopDrive) {
+    stopDrive();
+    stopDrive = null;
+  }
   const head = el('div', { class: 'page-head' });
   head.append(
-    el('div', {}, el('h1', { text: 'Sao lưu & cài đặt' }), el('p', { class: 'page-sub', text: 'Toàn bộ dữ liệu nằm trên máy này. Xuất ZIP định kỳ để không mất khi xoá dữ liệu trình duyệt hoặc đổi máy.' }))
+    el('div', {}, el('h1', { text: 'Sao lưu & cài đặt' }), el('p', { class: 'page-sub', text: 'Dữ liệu nằm trên máy này; xuất ZIP định kỳ hoặc kết nối Google Drive cá nhân để đồng bộ giữa máy tính và điện thoại.' }))
   );
 
   const counts = el('div', { class: 'chips' });
@@ -114,6 +128,204 @@ export function renderBackup(root, ctx) {
   });
   importCard.append(el('p', { class: 'muted', text: 'KIM Vault mở thành một kỳ thi mới, không ghi đè kỳ thi đang có.' }), vaultRestore, vaultFile);
 
+  // ---------------------------------------------------------------- Google Drive
+  const driveCard = el('section', { class: 'card' });
+  const drivePill = el('span', { class: 'pill', text: 'Chưa kết nối' });
+  const driveStatus = el('p', { class: 'muted', role: 'status', 'aria-live': 'polite', text: 'Chưa kết nối Google Drive.' });
+  const driveWho = el('p', { class: 'muted small' });
+  const driveConflicts = el('div', { class: 'hint-box warn-box', hidden: true });
+
+  const connectBtn = el('button', {
+    type: 'button',
+    class: 'btn btn-primary',
+    html: icon('cloud', 17) + '<span>Kết nối Google Drive</span>',
+    onclick: async () => {
+      connectBtn.disabled = true;
+      driveStatus.textContent = 'Đang mở cửa sổ đăng nhập Google…';
+      try {
+        await connectDrive({ selectAccount: false });
+        const s = getSyncStatus();
+        if (s.conflicts.length) toast(`Đồng bộ xong nhưng có ${s.conflicts.length} xung đột cần chọn bản giữ.`, 'warn', 6000);
+        else toast(s.message || 'Đã kết nối Google Drive', 'ok', 4200);
+        ctx.refresh();
+      } catch (err) {
+        driveStatus.textContent = err?.message || String(err);
+        toast(`Chưa kết nối được Google Drive: ${err?.message || err}`, 'err', 7000);
+      } finally {
+        connectBtn.disabled = false;
+      }
+    },
+  });
+
+  const switchBtn = el('button', {
+    type: 'button',
+    class: 'btn',
+    text: 'Đổi tài khoản Drive',
+    onclick: async () => {
+      const ok = await confirmDialog({
+        title: 'Đổi tài khoản Google Drive',
+        message:
+          'Chuyển sang đồng bộ bằng một tài khoản Google khác. Dữ liệu đã tải lên Drive của tài khoản cũ vẫn nằm nguyên, không bị chuyển hay xoá; dữ liệu trên máy giữ nguyên.',
+        okText: 'Đổi tài khoản',
+      });
+      if (!ok) return;
+      switchBtn.disabled = true;
+      driveStatus.textContent = 'Đang mở cửa sổ chọn tài khoản Google…';
+      try {
+        await connectDrive({ selectAccount: true });
+        toast(getSyncStatus().message || 'Đã đổi tài khoản Google Drive', 'ok', 4500);
+        ctx.refresh();
+      } catch (err) {
+        driveStatus.textContent = err?.message || String(err);
+        toast(`Chưa đổi được tài khoản: ${err?.message || err}`, 'err', 7000);
+      } finally {
+        switchBtn.disabled = false;
+      }
+    },
+  });
+
+  const syncBtn = el('button', {
+    type: 'button',
+    class: 'btn',
+    html: icon('backup', 17) + '<span>Đồng bộ ngay</span>',
+    onclick: async () => {
+      syncBtn.disabled = true;
+      try {
+        if (!getSyncStatus().live) await refreshDriveToken();
+        const r = await syncNow({ interactive: true });
+        if (r.conflicts) toast(`Có ${r.conflicts} xung đột cần chọn giữ bản nào.`, 'warn', 6000);
+        else toast(r.error ? `Đồng bộ chưa trọn vẹn: ${r.error}` : 'Đã đồng bộ Google Drive', r.error ? 'warn' : 'ok', 4500);
+      } catch (err) {
+        const offline = err?.code === 'OFFLINE';
+        toast(err?.message || String(err), offline ? 'warn' : 'err', 6000);
+      } finally {
+        syncBtn.disabled = false;
+        paintDrive();
+      }
+    },
+  });
+
+  const disconnectBtn = el('button', {
+    type: 'button',
+    class: 'btn btn-danger-ghost',
+    text: 'Ngắt kết nối',
+    onclick: async () => {
+      const ok = await confirmDialog({
+        title: 'Ngắt kết nối Google Drive',
+        message:
+          'Ngắt kết nối trên máy này? Dữ liệu đã tải lên Drive vẫn còn nguyên, dữ liệu trên máy không bị xoá. Muốn đồng bộ tiếp chỉ cần kết nối lại.',
+        okText: 'Ngắt kết nối',
+        danger: true,
+      });
+      if (!ok) return;
+      await disconnectDrive();
+      toast('Đã ngắt kết nối Google Drive trên máy này', 'ok');
+      ctx.refresh();
+    },
+  });
+
+  const driveRow = el('div', { class: 'btn-row' }, connectBtn, syncBtn, switchBtn, disconnectBtn);
+  driveCard.append(
+    el('div', { class: 'card-head' }, el('h2', { text: 'Đồng bộ Google Drive cá nhân' }), drivePill),
+    el('p', {
+      class: 'muted',
+      text: 'Tùy chọn: dùng Google Drive của chính thầy để chuyển bài chấm, đáp án và đề giữa máy tính và điện thoại. Không bắt buộc — không kết nối vẫn chấm bài và lưu ZIP bình thường.',
+    }),
+    driveStatus,
+    driveWho,
+    driveConflicts,
+    driveRow,
+    el('p', {
+      class: 'muted small',
+      text: 'Quyền tối thiểu drive.file: ứng dụng chỉ thấy tệp và thư mục “KIM Grade” do chính nó tạo, không đọc phần còn lại của Drive. Phiên đăng nhập chỉ giữ trong tab này; mất mạng vẫn chấm, có mạng sẽ tự gửi. Không tự xoá ảnh trên máy.',
+    })
+  );
+
+  function paintDrive() {
+    if (!driveCard.isConnected) {
+      stopDrive?.();
+      stopDrive = null;
+      return;
+    }
+    const s = getSyncStatus();
+    let pill = 'Chưa kết nối';
+    let tone = '';
+    if (s.conflicts.length) {
+      pill = `Xung đột ${s.conflicts.length}`;
+      tone = ' pill-amber';
+    } else if (s.connected && s.live && s.pending) {
+      pill = `Chờ đồng bộ ${s.pending}`;
+      tone = ' pill-amber';
+    } else if (s.connected && s.live) {
+      pill = 'Đã đồng bộ';
+      tone = ' pill-teal';
+    } else if (s.connected && !s.live) {
+      pill = 'Cần kết nối lại';
+      tone = ' pill-amber';
+    } else if (s.pending) {
+      pill = `Chờ đồng bộ ${s.pending}`;
+      tone = ' pill-amber';
+    }
+    drivePill.textContent = pill;
+    drivePill.className = `pill${tone}`;
+    driveStatus.textContent = s.message || '';
+    driveWho.textContent = s.connected
+      ? `Đang dùng: ${s.displayName ? `${s.displayName} · ` : ''}${s.email}${s.lastSyncAt ? ` · lần đồng bộ cuối ${fmtDateTime(s.lastSyncAt)}` : ''}`
+      : '';
+    connectBtn.hidden = s.connected && s.live;
+    connectBtn.querySelector('span').textContent = s.connected ? 'Kết nối lại Google Drive' : 'Kết nối Google Drive';
+    syncBtn.hidden = !s.connected;
+    syncBtn.disabled = s.state === 'syncing';
+    switchBtn.hidden = !s.connected;
+    disconnectBtn.hidden = !s.connected;
+
+    if (s.conflicts.length) {
+      driveConflicts.hidden = false;
+      driveConflicts.replaceChildren(el('strong', { text: 'Có thay đổi khác nhau ở cả hai phía — chọn bản muốn giữ:' }));
+      for (const c of s.conflicts) {
+        const item = el('div', { class: 'conflict-row', style: { marginTop: '8px' } });
+        item.append(
+          el('p', { text: `${c.examName || ''}${c.sbd ? ` · SBD ${c.sbd}` : ''}: ${c.message}` }),
+          el(
+            'div',
+            { class: 'btn-row' },
+            el('button', {
+              type: 'button',
+              class: 'btn btn-sm btn-primary',
+              text: 'Giữ bản trên máy này',
+              onclick: async () => {
+                try {
+                  await resolveConflict(c.examKey, 'local');
+                  toast('Đã giữ bản trên máy và đẩy lên Drive.', 'ok');
+                } catch (err) {
+                  toast(err?.message || String(err), 'err', 6000);
+                }
+                ctx.refresh();
+              },
+            }),
+            el('button', {
+              type: 'button',
+              class: 'btn btn-sm',
+              text: 'Lấy bản trên Drive',
+              onclick: async () => {
+                try {
+                  await resolveConflict(c.examKey, 'remote');
+                  toast('Đã lấy bản trên Drive.', 'ok');
+                } catch (err) {
+                  toast(err?.message || String(err), 'err', 6000);
+                }
+                ctx.refresh();
+              },
+            })
+          )
+        );
+        driveConflicts.append(item);
+      }
+    } else {
+      driveConflicts.hidden = true;
+      driveConflicts.replaceChildren();
+    }
+  }
   // ---------------------------------------------------------------- settings
   const settingsCard = el('section', { class: 'card' });
   const teacherInput = el('input', { type: 'text', value: state.settings.teacher || '', placeholder: 'VD: Thầy Đức', autocomplete: 'off' });
@@ -330,7 +542,7 @@ export function renderBackup(root, ctx) {
   const dangerCard = el('section', { class: 'card danger-zone' });
   dangerCard.append(
     el('div', { class: 'card-head' }, el('h2', { text: 'Xoá toàn bộ dữ liệu' })),
-    el('p', { class: 'muted', text: 'Xoá mọi kỳ thi, học sinh, bài chấm và ảnh trên trình duyệt này. Không thể hoàn tác nếu chưa có bản sao lưu ZIP.' }),
+    el('p', { class: 'muted', text: 'Xoá mọi kỳ thi, học sinh, bài chấm và ảnh trên trình duyệt này. Tệp đã đồng bộ trên Google Drive (nếu có) không bị xoá. Không thể hoàn tác nếu chưa có bản sao lưu ZIP.' }),
     el('div', { class: 'btn-row' }, el('button', {
       type: 'button',
       class: 'btn btn-danger',
@@ -354,11 +566,13 @@ export function renderBackup(root, ctx) {
   const aboutCard = el('section', { class: 'card about' });
   aboutCard.append(
     el('div', { class: 'card-head' }, el('h2', { text: 'Về ứng dụng' })),
-    el('p', {}, el('strong', { text: `KIM Grade v${VERSION}` }), ' · mã nguồn mở MIT · không đăng nhập, không máy chủ.'),
-    el('p', { class: 'muted small', text: `Dữ liệu không rời khỏi trình duyệt. Mọi thao tác chấm điểm chạy bằng JavaScript thuần, không gọi API ngoài. Mã nguồn: ${REPO}` }),
+    el('p', {}, el('strong', { text: `KIM Grade v${VERSION}` }), ' · mã nguồn mở MIT · không bắt buộc đăng nhập, không có máy chủ riêng.'),
+    el('p', { class: 'muted small', text: `Mọi thao tác chấm điểm chạy bằng JavaScript thuần trên máy. Đồng bộ Google Drive là tùy chọn, chỉ dùng quyền drive.file. Mã nguồn: ${REPO}` }),
     el('p', { class: 'muted small', text: 'Phiếu in và bộ đọc dùng chung một mô tả layout milimét, nên không có chuyện “bản in khác bản đọc”.' })
   );
 
-  root.append(head, exportCard, importCard, settingsCard, themeCard, algoCard, storageCard, dangerCard, aboutCard);
+  root.append(head, exportCard, importCard, driveCard, settingsCard, themeCard, algoCard, storageCard, dangerCard, aboutCard);
   root.append(fileInput);
+  paintDrive();
+  stopDrive = subscribeSyncStatus(paintDrive);
 }

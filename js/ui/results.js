@@ -20,7 +20,6 @@ import {
   deleteResult,
   upsertResult,
   regradeExam,
-  getPhoto,
   studentBySbd,
 } from '../state.js';
 import { gradeResult, totalMax, round, sectionsForCode, sectionOffsets, subjectOfCode } from '../grader.js';
@@ -28,6 +27,7 @@ import { choicesOf } from '../layout.js';
 import { toCSV, downloadText, downloadBlob, safeName } from '../csv.js';
 import { writeXlsx } from '../xlsx.js';
 import { downloadExamArchive } from '../backup.js';
+import { uploadExamVault, resolveResultPhoto, refreshDriveToken, getSyncStatus } from '../sync.js';
 import { createAnswerForm } from './answer-form.js';
 
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -211,7 +211,7 @@ function openDetail(exam, result, ctx) {
   const photoBox = el('div', { class: 'detail-photo' });
   if (result.photoId) {
     photoBox.append(el('p', { class: 'muted small', text: 'Đang tải ảnh phiếu…' }));
-    getPhoto(result.photoId)
+    resolveResultPhoto(exam, result)
       .then((p) => {
         if (!p?.blob) {
           photoBox.replaceChildren(el('p', { class: 'muted small', text: 'Ảnh phiếu không còn trong máy.' }));
@@ -223,7 +223,7 @@ function openDetail(exam, result, ctx) {
           photoWithFlags(el('img', { src: url, alt: `Ảnh phiếu SBD ${result.sbd}` }), result.flags)
         );
       })
-      .catch(() => photoBox.replaceChildren(el('p', { class: 'muted small', text: 'Không đọc được ảnh phiếu.' })));
+      .catch((err) => photoBox.replaceChildren(el('p', { class: 'muted small', text: err?.message || 'Không đọc được ảnh phiếu.' })));
   } else {
     photoBox.append(el('p', { class: 'muted small', text: 'Bài nhập tay — không có ảnh.' }));
   }
@@ -488,8 +488,29 @@ export function renderResults(root, ctx) {
       try {
         const rows = resultsFor(target.id).slice().sort(bySbd);
         if (!rows.length) throw new Error('Kỳ thi này chưa có bài đã chấm.');
-        const { manifest } = await downloadExamArchive(target, rows, makeResultWorkbook(target, rows).bytes);
-        vaultStatus.textContent = `Gói đã tạo: ${manifest.counts.results} bài, ${manifest.counts.photos} ảnh. Hãy lưu tệp ZIP; chưa sao lưu online.`;
+        const workbook = makeResultWorkbook(target, rows).bytes;
+        const sync = getSyncStatus();
+        if (sync.connected) {
+          vaultStatus.textContent = `Đang đóng gói KIM Vault và tải lên Google Drive cho “${target.name}”…`;
+          let uploaded = null;
+          try {
+            if (!sync.live) await refreshDriveToken();
+            uploaded = await uploadExamVault(target, rows, workbook);
+          } catch (error) {
+            if (error?.code === 'AUTH') {
+              vaultStatus.textContent = 'Phiên Google hết hạn — đăng nhập lại rồi tải lên…';
+              await refreshDriveToken();
+              uploaded = await uploadExamVault(target, rows, workbook);
+            } else {
+              throw error;
+            }
+          }
+          vaultStatus.textContent = `Đã tải lên Google Drive và đọc lại xác minh SHA-256: ${uploaded.manifest.counts.results} bài, ${uploaded.manifest.counts.photos} ảnh${uploaded.removed ? `, đã thay ${uploaded.removed} bản cũ` : ''}.`;
+          toast('Đã lưu gói KIM Vault lên Google Drive', 'ok');
+        } else {
+          const { manifest } = await downloadExamArchive(target, rows, workbook);
+          vaultStatus.textContent = `Gói đã tạo: ${manifest.counts.results} bài, ${manifest.counts.photos} ảnh. Hãy lưu tệp ZIP; chưa sao lưu online.`;
+        }
       } catch (error) {
         vaultStatus.textContent = error.message || 'Không tạo được gói lưu trữ.';
       } finally {

@@ -29,6 +29,8 @@ import { DEFAULT_SETTINGS, resolveTheme } from '../js/state.js';
 import { writeXlsx, readXlsx } from '../js/xlsx.js';
 import { parseStudentTable, STUDENT_TEMPLATE_ROWS } from '../js/student-import.js';
 import { zipStore, unzipStore, crc32 } from '../js/zip.js';
+import * as driveApi from '../js/drive.js';
+import { mergeSyncDoc, hashResult, hashExam, examContent, stableStringify } from '../js/sync.js';
 import { renderSheetImage } from '../js/raster.js';
 import { decodeSheet, detectMarkers, mapPoint, solveHomography } from '../js/omr.js';
 import { detectPaperQuad, warpQuad } from '../js/docscan.js';
@@ -2229,6 +2231,234 @@ test('Tạo bài mới chỉ dùng mẫu chuẩn; bài cũ và phiếu tự ch�
     assert.ok(sheetMeta(kind).legacy, kind);
     assert.match(sheetSVG(kind), /^<svg /);
     assert.ok(buildSheet(kind).bubbles.length > 0, kind);
+  }
+});
+
+test('Google Drive cá nhân: chỉ xin quyền drive.file, client công khai và có mặt trong shell offline', () => {
+  assert.equal(driveApi.SCOPE, 'https://www.googleapis.com/auth/drive.file');
+  assert.ok(/^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$/.test(driveApi.CLIENT_ID));
+  const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+  assert.ok(sw.includes("'./js/drive.js'"));
+  assert.ok(sw.includes("'./js/sync.js'"));
+  const driveSrc = readFileSync(new URL('../js/drive.js', import.meta.url), 'utf8');
+  assert.ok(!/GOCSPX-/.test(driveSrc), 'không được nhúng client_secret');
+});
+
+test('Đồng bộ 2 chiều: gộp bài mới hai phía không xung đột', () => {
+  const mkExam = (over = {}) => ({
+    id: 'exam_local', name: 'Kiểm tra 15 phút', className: '11A1', sheetKind: 'bgd-2025',
+    tolerance: 0, codes: ['0001'], keys: { '0001': { part1: ['A'], part2: ['DSDS'], part3: ['1,5'] } },
+    sections: cloneSections('bgd-2025'),
+    createdAt: '2026-12-24T01:00:00.000Z', updatedAt: '2026-12-24T01:00:00.000Z', ...over,
+  });
+  const mkResult = (over = {}) => ({
+    id: 'r1', examId: 'exam_local', sbd: '001', code: '0001',
+    answers: { part1: ['A'], part2: [['D', 'S', 'D', 'S']], part3: ['1,5'] },
+    score: 10, max: 10,
+    createdAt: '2026-12-24T01:00:00.000Z', updatedAt: '2026-12-24T01:00:00.000Z', ...over,
+  });
+  const exam = mkExam();
+  const local = mkResult();
+  const remoteResult = mkResult({ id: 'r_phone', sbd: '002', score: 8, updatedAt: '2026-12-24T01:05:00.000Z', createdAt: '2026-12-24T01:05:00.000Z' });
+  const remote = {
+    examKey: 'sk_abc', exam: examContent(exam), updatedAt: '2026-12-24T01:05:00.000Z',
+    results: [{ ...remoteResult }], deleted: {}, photos: [],
+  };
+  const merged = mergeSyncDoc({ base: null, localExam: exam, localResults: [local], remote });
+  assert.equal(merged.conflicts.length, 0);
+  assert.deepEqual(merged.results.map((r) => r.sbd).sort(), ['001', '002']);
+  assert.equal(merged.results.find((r) => r.sbd === '001').score, 10);
+  assert.equal(merged.results.find((r) => r.sbd === '002').score, 8);
+  assert.equal(merged.examTakeRemote, false);
+  assert.equal(merged.remoteChanged, true);
+  // hash ổn định bất kể thứ tự khóa
+  assert.equal(hashExam(exam), hashExam({ ...exam, keys: { ...exam.keys } }));
+  assert.equal(stableStringify({ b: 1, a: { d: 2, c: 3 } }), stableStringify({ a: { c: 3, d: 2 }, b: 1 }));
+});
+
+test('Đồng bộ 2 chiều: Drive sửa kỳ thi còn máy không sửa thì lấy bản Drive', () => {
+  const base = { id: 'e', name: 'Tên cũ', sheetKind: 'bgd-2025', tolerance: 0, codes: ['0001'], keys: { '0001': { part1: ['A'] } }, sections: cloneSections('bgd-2025'), updatedAt: '2026-12-24T01:00:00.000Z' };
+  const local = { ...base };
+  const remoteExam = { ...examContent(base), name: 'Tên mới trên Drive', updatedAt: '2026-12-24T02:00:00.000Z' };
+  const merged = mergeSyncDoc({
+    base: { examHash: hashExam(base), results: {}, deleted: {} },
+    localExam: local, localResults: [],
+    remote: { examKey: 'sk1', exam: remoteExam, results: [], deleted: {}, updatedAt: '2026-12-24T02:00:00.000Z' },
+  });
+  assert.equal(merged.conflicts.length, 0);
+  assert.equal(merged.examTakeRemote, true);
+  assert.equal(merged.exam.name, 'Tên mới trên Drive');
+});
+
+test('Đồng bộ 2 chiều: cùng sửa một bài thành hai bản khác nhau thì báo xung đột, không ghi đè âm thầm', () => {
+  const mkResult = (over = {}) => ({
+    id: 'r1', examId: 'e', sbd: '001', code: '0001',
+    answers: { part1: ['A'], part2: [['D', 'S', 'D', 'S']], part3: ['1,5'] },
+    score: 10, max: 10,
+    createdAt: '2026-12-24T01:00:00.000Z', updatedAt: '2026-12-24T01:00:00.000Z', ...over,
+  });
+  const origin = mkResult();
+  const localEdited = mkResult({ score: 8, updatedAt: '2026-12-24T02:00:00.000Z' });
+  const remoteEdited = mkResult({ id: 'r_phone', score: 9, updatedAt: '2026-12-24T03:00:00.000Z' });
+  const merged = mergeSyncDoc({
+    base: { examHash: null, results: { '001': hashResult(origin) }, deleted: {} },
+    localExam: null, localResults: [localEdited],
+    remote: { examKey: 'sk', exam: null, results: [remoteEdited], deleted: {}, photos: [] },
+  });
+  assert.equal(merged.conflicts.length, 1);
+  assert.equal(merged.conflicts[0].type, 'result');
+  assert.equal(merged.conflicts[0].sbd, '001');
+  assert.equal(merged.results.find((r) => r.sbd === '001').score, 8, 'giữ bản máy, chờ người dùng chọn');
+  assert.equal(merged.remoteChanged, true);
+});
+
+test('Đồng bộ 2 chiều: kỳ thi cùng sửa hai phía báo xung đột loại exam', () => {
+  const base = { id: 'e', name: 'Gốc', sheetKind: 'bgd-2025', tolerance: 0, codes: ['0001'], keys: { '0001': { part1: ['A'] } }, sections: cloneSections('bgd-2025'), updatedAt: '2026-12-24T01:00:00.000Z' };
+  const local = { ...base, name: 'Máy sửa', updatedAt: '2026-12-24T02:00:00.000Z' };
+  const remoteExam = { ...examContent(base), name: 'Drive sửa', updatedAt: '2026-12-24T03:00:00.000Z' };
+  const merged = mergeSyncDoc({
+    base: { examHash: hashExam(base), results: {}, deleted: {} },
+    localExam: local, localResults: [],
+    remote: { examKey: 'sk', exam: remoteExam, results: [], deleted: {}, updatedAt: '2026-12-24T03:00:00.000Z' },
+  });
+  assert.equal(merged.conflicts.length, 1);
+  assert.equal(merged.conflicts[0].type, 'exam');
+  assert.equal(merged.exam.name, 'Máy sửa');
+});
+
+test('Đồng bộ 2 chiều: bài đã xoá có bia mộ, bài mới hơn thì hồi sinh', () => {
+  const mk = (over = {}) => ({ id: 'r1', sbd: '001', code: '0001', answers: {}, score: 5, max: 10, createdAt: '2026-12-24T01:00:00.000Z', updatedAt: '2026-12-24T01:00:00.000Z', ...over });
+  const origin = mk();
+  const base = { examHash: null, results: { '001': hashResult(origin) }, deleted: {} };
+  const remoteSame = mk();
+  const deletedAt = '2026-12-24T02:00:00.000Z';
+  const gone = mergeSyncDoc({
+    base, localExam: null, localResults: [], localDeleted: { '001': deletedAt },
+    remote: { examKey: 'sk', exam: null, results: [remoteSame], deleted: {}, photos: [] },
+  });
+  assert.deepEqual(gone.results, []);
+  assert.equal(gone.deleted['001'], deletedAt);
+  assert.equal(gone.conflicts.length, 0);
+  const remoteNewer = mk({ updatedAt: '2026-12-24T03:00:00.000Z' });
+  const revived = mergeSyncDoc({
+    base, localExam: null, localResults: [], localDeleted: { '001': deletedAt },
+    remote: { examKey: 'sk', exam: null, results: [remoteNewer], deleted: {}, photos: [] },
+  });
+  assert.equal(revived.results.length, 1);
+  assert.equal(revived.deleted['001'], undefined);
+});
+
+function mockDriveServer({ corruptReadBack = false } = {}) {
+  const files = new Map();
+  const calls = [];
+  let seq = 0;
+  const json = (status, obj, headers = {}) => new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json', ...headers } });
+  globalThis.fetch = async (url, init = {}) => {
+    const u = new URL(String(url));
+    const method = String(init.method || 'GET').toUpperCase();
+    calls.push({ method, path: u.pathname, search: u.search });
+    if (u.hostname === 'upload.mock') {
+      if (method === 'PUT') {
+        const id = u.pathname.split('/').pop();
+        const rec = files.get(id);
+        if (!rec) return json(404, { error: { message: 'session unknown' } });
+        const body = init.body;
+        rec.bytes = body instanceof Uint8Array ? new Uint8Array(body) : new Uint8Array(await new Response(body).arrayBuffer());
+        return json(200, { id, name: rec.name, size: rec.bytes.length, mimeType: rec.mimeType });
+      }
+      return json(404, { error: { message: 'unknown upload' } });
+    }
+    if (u.hostname === 'www.googleapis.com' && u.pathname === '/upload/drive/v3/files' && method === 'POST') {
+      const meta = JSON.parse(init.body);
+      const id = `f${++seq}`;
+      files.set(id, { id, name: meta.name, mimeType: meta.mimeType, appProperties: meta.appProperties || {}, bytes: new Uint8Array() });
+      return new Response('', { status: 200, headers: { Location: `https://upload.mock/session/${id}` } });
+    }
+    if (u.pathname === '/drive/v3/files' && method === 'GET') {
+      return json(200, {
+        files: [...files.values()].map((f) => ({
+          id: f.id, name: f.name, mimeType: f.mimeType, size: f.bytes.length, appProperties: f.appProperties,
+        })),
+      });
+    }
+    const m = /^\/drive\/v3\/files\/([^/]+)$/.exec(u.pathname);
+    if (m && method === 'GET' && u.searchParams.get('alt') === 'media') {
+      const f = files.get(m[1]);
+      if (!f) return json(404, { error: { message: 'not found' } });
+      let out = f.bytes;
+      if (corruptReadBack && f.appProperties?.kind === 'exam-vault') {
+        out = new Uint8Array(f.bytes);
+        out[out.length - 1] ^= 0x5a;
+      }
+      return new Response(out, { status: 200 });
+    }
+    if (m && method === 'DELETE') {
+      files.delete(m[1]);
+      return new Response(null, { status: 204 });
+    }
+    return json(404, { error: { message: `unknown ${method} ${u.pathname}` } });
+  };
+  return { files, calls };
+}
+
+const originalFetch = globalThis.fetch;
+
+await testAsync('KIM Vault lên Drive: tải tệp mới, đọc lại so SHA-256 rồi mới xoá bản cũ', async () => {
+  const server = mockDriveServer();
+  try {
+    driveApi.__setTestStateForTest({
+      token: 'test-token',
+      conn: { email: 'gv@example.com', displayName: 'GV', folderId: 'folder1', connectedAt: '2026-12-24T01:00:00.000Z' },
+    });
+    server.files.set('old-vault', {
+      id: 'old-vault', name: 'kim-vault-cu.zip', mimeType: 'application/zip',
+      appProperties: { app: 'kim-grade', kind: 'exam-vault', examKey: 'sk_vault' },
+      bytes: new TextEncoder().encode('old-zip'),
+    });
+    const payload = new TextEncoder().encode('PK\u0003\u0004new-vault-bytes');
+    const res = await driveApi.replaceExamVault({ examKey: 'sk_vault', name: 'kim-vault-moi.zip', blob: new Blob([payload]) });
+    assert.equal(res.verified, true);
+    assert.equal(res.removed, 1);
+    assert.equal(server.files.has('old-vault'), false, 'bản cũ chỉ bị xoá sau khi xác minh');
+    assert.equal(server.files.size, 1);
+    const fresh = [...server.files.values()][0];
+    assert.equal(fresh.name, 'kim-vault-moi.zip');
+    assert.equal(fresh.appProperties.kind, 'exam-vault');
+    assert.equal(fresh.appProperties.examKey, 'sk_vault');
+    assert.deepEqual(Array.from(fresh.bytes), Array.from(payload));
+    const readIndex = server.calls.findIndex((c) => c.method === 'GET' && c.path === `/drive/v3/files/${fresh.id}`);
+    const deleteOldIndex = server.calls.findIndex((c) => c.method === 'DELETE' && c.path === '/drive/v3/files/old-vault');
+    assert.ok(readIndex > 0 && deleteOldIndex > readIndex, 'phải đọc lại xác minh trước khi xoá tệp cũ');
+    assert.equal(server.calls.some((c) => c.method === 'DELETE' && c.path === `/drive/v3/files/${fresh.id}`), false);
+  } finally {
+    driveApi.__setTestStateForTest({ token: null, conn: null });
+    globalThis.fetch = originalFetch;
+  }
+});
+
+await testAsync('KIM Vault lên Drive: đọc lại lệch SHA-256 thì giữ nguyên bản cũ, xoá tệp mới', async () => {
+  const server = mockDriveServer({ corruptReadBack: true });
+  try {
+    driveApi.__setTestStateForTest({
+      token: 'test-token',
+      conn: { email: 'gv@example.com', displayName: 'GV', folderId: 'folder1', connectedAt: '2026-12-24T01:00:00.000Z' },
+    });
+    server.files.set('old-vault', {
+      id: 'old-vault', name: 'kim-vault-cu.zip', mimeType: 'application/zip',
+      appProperties: { app: 'kim-grade', kind: 'exam-vault', examKey: 'sk_vault' },
+      bytes: new TextEncoder().encode('old-zip'),
+    });
+    const payload = new TextEncoder().encode('new-vault-bytes');
+    await assert.rejects(
+      () => driveApi.replaceExamVault({ examKey: 'sk_vault', name: 'kim-vault-moi.zip', blob: new Blob([payload]) }),
+      (err) => err.code === 'VERIFY' && /SHA-256/.test(err.message)
+    );
+    assert.equal(server.files.has('old-vault'), true, 'bản cũ còn nguyên khi xác minh thất bại');
+    assert.equal(server.files.size, 1, 'tệp mới hỏng đã bị xoá');
+    assert.equal(server.calls.some((c) => c.method === 'DELETE' && c.path === '/drive/v3/files/old-vault'), false);
+  } finally {
+    driveApi.__setTestStateForTest({ token: null, conn: null });
+    globalThis.fetch = originalFetch;
   }
 });
 
