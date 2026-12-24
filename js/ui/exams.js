@@ -1195,9 +1195,9 @@ function openAnswerEditor(examId, onSaved) {
     if (tab) tab.classList.toggle('done', filledCount(key) > 0);
   }
 
-  function choiceRow(question, answers, read, write, multi = false) {
+  function choiceRow(question, answers, read, write, cue = null) {
     const choices = el('div', { class: 'kg-choices', role: 'group', 'aria-label': question });
-    const cue = multi ? el('small', { class: 'muted', 'aria-live': 'polite', style: { flexBasis: '100%' } }) : null;
+    const multi = cue !== null;
     const buttons = answers.map((answer) => {
       const tick = multi && answer === '*';
       return el('button', {
@@ -1221,12 +1221,10 @@ function openAnswerEditor(examId, onSaved) {
       if (cue) {
         const selected = read().split('|');
         cue.textContent = read() === '*' ? 'Sai đề · cho đủ điểm' : selected.length > 1 ? `Chấp nhận ${selected.join(', ')}` : '';
-        cue.hidden = !cue.textContent;
       }
     }
     sync();
     choices.append(...buttons);
-    if (cue) choices.append(cue);
     return choices;
   }
 
@@ -1245,8 +1243,13 @@ function openAnswerEditor(examId, onSaved) {
       const grid = el('div', { class: typed.checked ? 'key-grid' : `kg-answer-grid${letters.length === 5 ? ' is-five' : ''}` });
       for (let q = 0; q < s.part1.count; q += 1) {
         if (!typed.checked) {
-          grid.append(el('div', { class: 'kg-answer-row' }, el('span', { text: String(q + 1) }),
-            choiceRow(`Phần I, câu ${q + 1}`, [...letters, '*'], () => key.part1[q] || '', (v) => { key.part1[q] = v; }, true)));
+          const cue = el('small', { class: 'muted kg-answer-cue', 'aria-live': 'polite' });
+          const cueSlot = el('div', { class: 'kg-answer-cue-slot' },
+            el('small', { class: 'kg-answer-cue-spacer', 'aria-hidden': 'true', text: `Chấp nhận ${letters.join(', ')}` }),
+            el('small', { class: 'kg-answer-cue-spacer', 'aria-hidden': 'true', text: 'Sai đề · cho đủ điểm' }), cue);
+          grid.append(el('div', { class: 'kg-answer-row kg-answer-row-multi' },
+            el('div', { class: 'kg-answer-label' }, el('span', { text: String(q + 1) }), cueSlot),
+            choiceRow(`Phần I, câu ${q + 1}`, [...letters, '*'], () => key.part1[q] || '', (v) => { key.part1[q] = v; }, cue)));
           continue;
         }
         const cell = el('label', { class: 'key-cell' });
